@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coral heat-stress lab</title>
+<meta name="description" content="Heat a virtual coral and see why it bleaches. An interactive version of the Pfab et al. (2024) coral energy-budget model, with a step-by-step explainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,600;0,700;1,400&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#10323C; --ink2:#3F5C66; --muted:#6A828A; --page:#E7F1EF; --surf:#FBFDFC; --well:#F0F6F5; --line:#C9D9D7;
+  --lagoon:#17788A; --lagoon-d:#0E5463; --gold:#B8842F; --bone:#F2EEE3; --abyss:#0C2A33;
+  --c-carbon:#008300; --c-nitro:#2a78d6; --c-co2:#d55181; --c-light:#eda100; --c-ros:#e34948;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a;
+  --st-healthy:#3d9a6c; --st-blgrow:#eda100; --st-blshrink:#e34948; --st-unbl:#6250d6; --st-dead:#56676d;
+  --sans:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --math:"STIX Two Text","Cambria Math",Cambria,"Times New Roman",serif;
+  --r:10px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 var(--sans)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--lagoon);outline-offset:2px;border-radius:4px}
+h1,h2,h3,h4,p{margin:0}
+a{color:var(--lagoon-d)}
+
+/* ---------- top bar ---------- */
+.top{background:var(--abyss);color:#E6F2F1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 28px;padding:14px 22px 0}
+.back{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#A9C6C8;font-size:14px;padding:6px 10px;border-radius:6px;border:1px solid rgba(169,198,200,.35);margin-top:2px}
+.back:hover{color:#fff;border-color:#A9C6C8}
+.brand{padding-bottom:12px;flex:1 1 320px}
+.brand h1{font-size:22px;letter-spacing:-.01em;font-weight:700}
+.brand p{font-size:13.5px;color:#A9C6C8;max-width:62ch}
+.tabs{display:flex;gap:2px}
+.tabs button{border:0;background:transparent;color:#A9C6C8;padding:10px 16px 12px;border-radius:9px 9px 0 0;font-weight:600;font-size:14.5px}
+.tabs button[aria-selected=true]{background:var(--page);color:var(--ink)}
+.tabs button:hover:not([aria-selected=true]){color:#fff}
+.view{display:none}.view.on{display:block}
+
+/* ---------- lab layout ---------- */
+.lab{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;padding:16px 22px 40px;align-items:start}
+.rail{display:flex;flex-direction:column;gap:10px}
+.grp{background:var(--surf);border:1px solid var(--line);border-radius:var(--r)}
+.grp>summary{list-style:none;cursor:pointer;padding:10px 14px;font-weight:700;font-size:14.5px;display:flex;justify-content:space-between;align-items:center}
+.grp>summary::-webkit-details-marker{display:none}
+.grp>summary::after{content:"+";color:var(--muted);font-weight:400;font-size:18px;line-height:1}
+.grp[open]>summary::after{content:"\2212"}
+.grp .in{padding:0 14px 12px}
+.hint{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+.hint.warn{color:#8A4B00;background:#FFF1D6;border-radius:6px;padding:4px 8px}
+.hint.keyline{margin:-4px 0 0;display:flex;flex-wrap:wrap;gap:3px 16px;color:var(--ink2)}
+.hint.keyline:empty{display:none}
+.key .x{border:0;background:none;color:var(--muted);padding:0 4px;font-size:15px}
+.info{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:17px;height:17px;border-radius:50%;border:1px solid #8FA5A9;background:#fff;color:var(--ink2);font:italic 700 11.5px/1 Georgia,serif;padding:0;margin-left:5px;cursor:help;vertical-align:1px}
+.info:hover,.info:focus-visible{background:var(--lagoon-d);border-color:var(--lagoon-d);color:#fff}
+.info.demo{cursor:default;margin:0 1px}
+.start{background:#FFF8E8;border-color:#E9D5A3;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.start p{flex:1 1 380px;max-width:72ch}
+.start .edbtns{margin:0;flex-wrap:wrap}
+[hidden]{display:none!important}
+#tedit:focus-visible{outline:3px solid var(--lagoon);outline-offset:1px}
+.ext{display:inline-block;font-size:11px;font-weight:700;background:#FFF1D6;color:#7A5200;border:1px solid #E9C987;border-radius:20px;padding:0 7px;margin-left:6px;vertical-align:1px}
+.seg{display:flex;background:var(--well);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;margin:6px 0}
+.seg button{flex:1;border:0;background:transparent;border-radius:6px;padding:6px 6px;font-size:13px;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--surf);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 62px;gap:2px 8px;align-items:center;margin:9px 0 0;font-size:13.5px}
+.row label{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.row output{font-variant-numeric:tabular-nums;font-weight:700}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--lagoon);margin:0;height:22px}
+.num{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 0;font-size:13.5px}
+.num.stack{display:block}
+.num.stack select{width:100%;margin-top:4px}
+.num input{width:74px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff}
+select{padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;max-width:100%}
+.presets{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 8px}
+.presets button,.btn{border:1px solid var(--line);background:var(--well);border-radius:7px;padding:5px 9px;font-size:12.5px;color:var(--ink)}
+.presets button:hover,.btn:hover{border-color:var(--lagoon)}
+.presets button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.pri{background:var(--lagoon-d);border-color:var(--lagoon-d);color:#fff;font-weight:700}
+#tedit{width:100%;height:170px;display:block;border:1px solid var(--line);border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}
+.edbtns{display:flex;gap:6px;margin-top:6px}
+.check{display:flex;gap:8px;align-items:center;font-size:13.5px;margin-top:8px}
+.check input{width:17px;height:17px;accent-color:var(--lagoon)}
+
+.bench{min-width:0;display:flex;flex-direction:column;gap:12px}
+.stage{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:12px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;min-width:0}
+.card h3{font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card h3 span{font-weight:400;color:var(--muted);font-size:12.5px}
+.tankwrap{position:relative}
+#tank{width:100%;height:290px;display:block;border-radius:8px}
+#mic{position:absolute;right:8px;top:8px;width:100px;height:100px;border-radius:50%}
+.miccap{position:absolute;right:8px;top:112px;width:100px;text-align:center;font-size:10.5px;line-height:1.2;color:#fff;background:rgba(12,42,51,.72);border-radius:6px;padding:2px 4px}
+.reads{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:6px;margin-top:8px}
+.reads div{background:var(--well);border-radius:7px;padding:5px 8px}
+.reads b{display:block;font-size:17px;font-variant-numeric:tabular-nums;line-height:1.25}
+.reads span{font-size:11.5px;color:var(--ink2);display:block;line-height:1.25}
+.flux svg{width:100%;height:auto;display:block}
+.flux text{font-family:var(--sans)}
+.pill{display:inline-block;border-radius:20px;padding:1px 10px;font-size:12.5px;font-weight:700;color:#fff;background:var(--st-dead)}
+
+.transport{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center}
+.transport input[type=range]{width:100%;accent-color:var(--lagoon)}
+#ribbon{grid-column:2;width:100%;height:12px;display:block;border-radius:3px}
+.daylab{font-variant-numeric:tabular-nums;font-weight:700;min-width:74px;text-align:right}
+.legend{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2)}
+.legend i,.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.outcome{grid-column:1/-1;font-size:14.5px}
+.outcome b{font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px}
+.chips button{border:1px solid var(--line);background:var(--surf);border-radius:20px;padding:3px 11px;font-size:12.5px;color:var(--ink2)}
+.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chips .sp{flex:1}
+.key{display:inline-flex;align-items:center;gap:2px;margin-left:8px}
+
+.plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.plot h4{font-size:13px;font-weight:700;display:flex;justify-content:space-between;gap:8px}
+.plot h4 span{font-weight:400;color:var(--ink2);font-variant-numeric:tabular-nums;text-align:right}
+.plot canvas{width:100%;height:158px;display:block;touch-action:pan-y}
+.plot h4 .pt{display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--ink);text-align:left}
+.tasks{background:var(--surf);border:1px solid var(--line);border-radius:var(--r);padding:0 14px}
+.tasks>summary{cursor:pointer;font-weight:700;padding:10px 0}
+.task{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start}
+.task p{max-width:70ch}
+.task details{grid-column:1/-1;font-size:13.5px;color:var(--ink2)}
+.task details summary{cursor:pointer;color:var(--lagoon-d);font-weight:600}
+
+/* ---------- explainer ---------- */
+.how{display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;padding:16px 22px 50px;align-items:start}
+.toc{position:sticky;top:10px;display:flex;flex-direction:column;gap:2px}
+.toc button{display:grid;grid-template-columns:24px 1fr;gap:6px;text-align:left;border:0;background:transparent;border-radius:8px;padding:7px 8px;font-size:13.5px;color:var(--ink2);line-height:1.3}
+.toc button b{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:700}
+.toc button[aria-current=true]{background:var(--surf);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--line)}
+.toc button[aria-current=true] b{color:var(--lagoon-d)}
+.toc .sw{margin-top:10px;padding:8px;border-top:1px solid var(--line)}
+.chap{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:20px 24px 18px;max-width:1080px}
+.chap h2{font-size:26px;letter-spacing:-.015em;line-height:1.15;max-width:26ch}
+.chap .lead{font-size:16.5px;color:var(--ink2);margin-top:6px;max-width:64ch}
+.cols{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,9fr);gap:22px;margin-top:16px;align-items:start}
+.fig{background:var(--well);border-radius:10px;padding:10px 12px;min-width:0}
+.fig canvas{width:100%;display:block}
+.fig svg{width:100%;height:auto;display:block}
+.fig .cap{font-size:12.5px;color:var(--ink2);margin-top:6px}
+.fig .ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 16px;margin-top:4px}
+.fig .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.prose p{margin:0 0 10px;max-width:62ch}
+.take{border-left:4px solid var(--gold);background:#FBF5E8;padding:8px 12px;border-radius:0 8px 8px 0;font-weight:600;margin:12px 0;max-width:62ch}
+.maths{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:12px;background:#fff}
+.maths h3{font-size:13.5px;margin-bottom:4px}
+.maths p{font-size:13.5px;color:var(--ink2);margin:6px 0;max-width:62ch}
+body.nomaths .maths{display:none}
+.eq{font-family:var(--math);font-size:18px;line-height:1.9;margin:4px 0;padding:2px 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px}
+.eq{min-width:0}
+.eq .m{white-space:nowrap;overflow-x:auto;max-width:100%;min-width:0}
+.eq .sym{cursor:help;border-bottom:1px dotted #9DB3B6;font-style:italic}
+.eq .sym sub,.eq .sym sup{font-style:normal;font-size:.68em}
+.eq .fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.25;margin:0 2px}
+.eq .fr>span:first-child{border-bottom:1px solid currentColor;padding:0 3px}
+.eq .fr>span:last-child{padding:0 3px}
+.eq .note{font-family:var(--sans);font-size:12.5px;line-height:1.3;color:var(--muted);font-style:normal}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap}
+#tip{position:fixed;z-index:50;max-width:290px;background:var(--abyss);color:#fff;font:13px/1.4 var(--sans);padding:7px 10px;border-radius:8px;pointer-events:none;display:none}
+#tip b{display:block}
+#tip i{color:#A9C6C8;font-style:normal}
+.chain{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chain div{flex:1 1 104px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:#fff;font-size:12px;line-height:1.3;transition:background .3s,border-color .3s}
+.chain div b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.chain div.hot{background:#FDECEA;border-color:var(--c-ros)}
+.lims{display:grid;gap:8px;margin-top:10px;font-size:12.5px}
+.lim{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px;align-items:start}
+.lim>span{font-weight:700}
+.lim .bars{display:grid;gap:3px}
+.lim .b{display:grid;grid-template-columns:62px minmax(0,1fr) 58px;gap:6px;align-items:center}
+.lim .b u{display:block;height:11px;border-radius:3px;background:var(--line);position:relative;text-decoration:none}
+.lim .b u i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ink2)}
+.lim .b.short u i{background:var(--c-ros)}
+.lim .b em{font-style:normal;font-weight:700;color:var(--ink)}
+.maths table{border-collapse:collapse;font-size:13.5px;margin:8px 0}
+.maths th,.maths td{border-bottom:1px solid var(--line);padding:3px 12px 3px 0;text-align:left}
+.maths td .eq,.maths td .sym{font-family:var(--math);font-size:16px}
+.key b{font-weight:700}
+
+/* ---------- notes ---------- */
+.notes{padding:18px 22px 60px;max-width:980px;min-width:0}
+.notes h2{font-size:22px;margin:22px 0 6px}
+.notes h3{font-size:16px;margin:16px 0 4px}
+.notes p,.notes li{max-width:74ch}
+.notes p{margin:6px 0}
+.notes table{border-collapse:collapse;font-size:13.5px;margin:8px 0;display:block;overflow-x:auto;max-width:100%}
+.notes th,.notes td{border-bottom:1px solid var(--line);padding:4px 10px;text-align:left;vertical-align:top}
+.notes th{font-weight:700;background:var(--well)}
+.notes .eq{font-size:17px}
+.tagp{font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;border:1px solid var(--line);color:var(--ink2);margin-left:6px}
+
+@media (max-width:1060px){
+  .lab{display:flex;flex-direction:column;padding:12px}
+  .bench{display:contents}
+  .start{order:0}.stage{order:1}.transport{order:2}.rail{order:3}.chips{order:4}.keyline{order:4}.plots{order:5}.tasks{order:6}
+  .how{grid-template-columns:minmax(0,1fr);padding:12px}
+  .chap,.maths,.prose,.fig{min-width:0}
+  .toc{position:static;flex-direction:row;flex-wrap:wrap}
+  .toc button{grid-template-columns:auto;padding:5px 9px;border:1px solid var(--line);background:var(--surf)}
+  .toc button span{display:none}
+  .toc .sw{border:0;margin:0;padding:4px}
+  .cols{grid-template-columns:1fr}
+  .top{padding:10px 12px 0}
+  .notes{padding:12px}
+}
+@media (max-width:720px){
+  .back span{display:none}
+  .back{padding:8px}
+  .fluxbox{overflow-x:auto}
+  .fluxbox svg{min-width:520px}
+  .stage{grid-template-columns:1fr}
+  .plots{grid-template-columns:1fr}
+  .chap{padding:14px}
+  .chap h2{font-size:22px}
+  .tabs button{padding:9px 10px 10px;font-size:13.5px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="back" href="../../academic_apps.html" aria-label="Back to Academic Apps">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    <span>Apps</span>
+  </a>
+  <div class="brand">
+    <h1>Coral heat-stress lab</h1>
+    <p>Heat a virtual coral and watch the partnership with its algae hold, bleach or recover. Built on the published energy-budget model of Pfab et al. (2024).</p>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-view="lab" aria-selected="true">Lab</button>
+    <button role="tab" data-view="how" aria-selected="false">How it works</button>
+    <button role="tab" data-view="notes" aria-selected="false">Model notes</button>
+  </nav>
+</header>
+
+<main>
+<section class="view on" id="view-lab">
+ <div class="lab">
+  <aside class="rail" aria-label="Experiment settings">
+    <details class="grp" open><summary>Temperature</summary><div class="in">
+      <div class="presets" id="presets"></div>
+      <canvas id="tedit" tabindex="0" role="application" aria-label="Temperature treatment editor. Left and right arrows choose a point, up and down change its temperature, Shift with left or right moves it in time, plus adds a point, Delete removes one." aria-describedby="ptInfo"></canvas>
+      <div class="edbtns"><button class="btn" id="addPt">Add point</button><button class="btn" id="delPt">Remove point</button></div>
+      <p class="hint" id="ptInfo" aria-live="polite"></p>
+      <p class="hint warn" id="capNote" hidden>Part of this treatment is outside 18 to 37 °C. The lab holds the water within that range, as drawn.</p>
+      <div class="seg" id="baseSeg"><button data-v="flat">Steady background</button><button data-v="seasonal">Seasons</button></div>
+      <div id="flatCtl"><div class="row"><label for="flatT">Background temperature <output id="flatTv"></output></label><input type="range" id="flatT" min="22" max="35" step="0.5"></div></div>
+      <div id="seaCtl">
+        <div class="row"><label for="seaMin">Winter minimum <output id="seaMinv"></output></label><input type="range" id="seaMin" min="18" max="28" step="0.5"></div>
+        <div class="row"><label for="seaMax">Summer maximum <output id="seaMaxv"></output></label><input type="range" id="seaMax" min="26" max="35" step="0.5"></div>
+      </div>
+      <div class="num"><label for="days">Length of run (days)</label><input type="number" id="days" min="30" max="1500" step="10"></div>
+      <div class="row"><label for="mmm">Usual summer maximum <output id="mmmv"></output></label><input type="range" id="mmm" min="27" max="32" step="0.5"></div>
+    </div></details>
+
+    <details class="grp" open><summary>Light, nutrients and food</summary><div class="in">
+      <div class="row"><label for="L">Light <output id="Lv"></output></label><input type="range" id="L" min="5" max="45" step="1"></div>
+      <div class="row"><label for="Nx">Dissolved nitrogen <output id="Nxv"></output></label><input type="range" id="Nx" min="0" max="5" step="0.1"></div>
+      <div class="row"><label for="Xx">Food (plankton) <output id="Xxv"></output></label><input type="range" id="Xx" min="0" max="5" step="0.1"></div>
+      <label class="check"><input type="checkbox" id="iv"> Step in during part of the run</label>
+      <div id="ivCtl">
+        <div class="num"><label for="iv0">From day</label><input type="number" id="iv0" min="0" step="5"></div>
+        <div class="num"><label for="iv1">To day</label><input type="number" id="iv1" min="0" step="5"></div>
+        <div class="row"><label for="shade">Shade the reef <output id="shadev"></output></label><input type="range" id="shade" min="0" max="60" step="5"></div>
+        <div class="row"><label for="feed">Extra food <output id="feedv"></output></label><input type="range" id="feed" min="1" max="5" step="0.5"></div>
+        <div class="row"><label for="din">Cut dissolved nitrogen to <output id="dinv"></output></label><input type="range" id="din" min="0" max="1" step="0.1"></div>
+      </div>
+    </div></details>
+
+    <details class="grp"><summary>Symbionts</summary><div class="in">
+      <div class="seg" id="modeSeg"><button data-v="1">One type</button><button data-v="2">Two types</button></div>
+      <div id="twoCtl">
+        <div class="row"><label for="share">Tolerant type at the start <output id="sharev"></output></label><input type="range" id="share" min="1" max="60" step="1"></div>
+        <div class="row"><label for="dmu">Extra heat tolerance <span class="ext">extension</span> <output id="dmuv"></output></label><input type="range" id="dmu" min="0" max="4" step="0.5"></div>
+        <p class="hint">The tolerant type follows Brown et al. (2022): it makes less reactive oxygen, but fixes less carbon and grows more slowly. In the published model both types are damaged at the same temperature; the slider above shifts that for the tolerant type.</p>
+      </div>
+    </div></details>
+
+    <details class="grp"><summary>Model version</summary><div class="in">
+      <div class="num stack"><label for="pset">Parameters</label><select id="pset"><option value="code">As in the paper's figures</option><option value="paper">Table 3 as printed</option></select></div>
+      <p class="hint">The paper's figures match Q<sub>10</sub> = 1.67 and b = 6; its Table 3 lists 1.88 and 5. See Model notes.</p>
+      <div class="num stack"><label for="lam">Fast variables settle</label><select id="lam"><option value="1">over about a day (as published)</option><option value="20">almost instantly</option></select></div>
+      <label class="check"><input type="checkbox" id="mem"> Damage takes time to build and repair <span class="ext">extension</span></label>
+      <div id="memCtl"><div class="row"><label for="rep">Repair time <output id="repv"></output></label><input type="range" id="rep" min="3" max="60" step="1"></div></div>
+    </div></details>
+
+    <div class="edbtns"><button class="btn pri" id="pinBtn">Keep this run to compare</button><button class="btn" id="csvBtn">Download data</button><button class="btn" id="linkBtn">Copy link</button></div>
+  </aside>
+
+  <div class="bench">
+    <div class="card start" id="start">
+      <p><b>New here?</b> Press <b>Play</b> to watch a 33 °C heatwave bleach this coral and see it recover. Then drag the points on the temperature line and watch what changes. Small <span class="info demo">i</span> buttons explain each term.</p>
+      <div class="edbtns"><button class="btn pri" id="tourBtn">Take the 12-step tour</button><button class="btn" id="tasksBtn">Try a guided experiment</button><button class="btn" id="startHide">Hide this</button></div>
+    </div>
+    <div class="stage">
+      <div class="card">
+        <h3>The coral <b class="pill" id="pill">ready</b></h3>
+        <div class="tankwrap"><canvas id="tank" aria-label="Animated coral in a tank"></canvas><canvas id="mic" aria-hidden="true"></canvas><div class="miccap">symbionts under the microscope</div></div>
+        <div class="reads" id="reads"></div>
+      </div>
+      <div class="card flux">
+        <h3>Inside the coral <span id="fluxDay"></span></h3>
+        <div id="flux"></div>
+        <p class="hint">Arrow width shows the size of each flow. Percentages compare it with a settled coral at 28 °C in default light, nitrogen and food. Even then a coral sheds a few percent of its symbionts a day and replaces them by growth.</p>
+      </div>
+    </div>
+
+    <div class="card transport">
+      <button class="btn pri" id="playBtn">Play</button>
+      <input type="range" id="scrub" min="0" max="100" value="0" aria-label="Day of the run">
+      <span class="daylab" id="dayLab"></span>
+      <canvas id="ribbon" aria-hidden="true"></canvas>
+      <div class="legend" id="stateLegend"></div>
+      <p class="outcome" id="outcome" aria-live="polite"></p>
+    </div>
+
+    <div class="chips" id="chips"></div>
+    <p class="hint keyline" id="shadeKey"></p>
+    <div class="plots" id="plots"></div>
+
+    <details class="tasks"><summary>Guided experiments: eight things to try, with answers</summary><div id="tasks"></div></details>
+  </div>
+ </div>
+</section>
+
+<section class="view" id="view-how"><div class="how"><nav class="toc" id="toc" aria-label="Chapters"></nav><article class="chap" id="chap"></article></div></section>
+<section class="view" id="view-notes"><div class="notes" id="notes"></div></section>
+</main>
+
+<script>
+/* ============================================================================
+   Coral heat-stress model core
+   ----------------------------------------------------------------------------
+   Published model: Pfab, Detmer, Moeller, Nisbet, Putnam & Cunning (2024),
+   Coral Reefs 43:1627-1645 (temperature-enabled coral-symbiont energy budget),
+   extending Cunning, Muller, Gates & Nisbet (2017), J Theor Biol 431:49-62.
+   Multi-symbiont sharing: Cunning et al. (2017) / Brown et al. (2022),
+   Conserv Physiol 10:coac066.
+   Ported from the authors' Mathematica source (23_10_04_simulation_1.m).
+
+   Extension (NOT in the papers): optional "damage memory". The published model
+   sets photosynthetic damage instantly from temperature. Here the intact
+   fraction of the photosynthetic machinery, Q, can instead be a slow state
+   variable whose steady state is exactly the published damage curve.
+
+   Departures from the authors' code, both only where their formulas would go
+   unphysical: negative inputs to a synthesizing unit count as zero, and the
+   host's surplus carbon cannot be negative (as in Cunning et al. 2017 and
+   Brown et al. 2022).
+   ========================================================================== */
+(function (root) {
+  'use strict';
+
+  // Parameters shared by every version (Cunning et al. 2017 Table 2; Pfab et al. 2024 Table 3)
+  const BASE = {
+    nNH: 0.18, nNS: 0.13, nNX: 0.2,             // N:C ratios of host, symbiont, prey
+    sNH: 0.9, sCH: 0.1, sNS: 0.9, sCS: 0.9,     // recycling fractions
+    KX: 1e-6, KN: 1.5e-6,                       // half-saturation: prey, DIN
+    kCO2: 10, yCL: 0.1, yC: 0.8, astar: 1.34, kNPQ: 112,
+    jHGm0: 1, jNm0: 0.035, j0HT0: 0.03, j0ST0: 0.03, jXm0: 0.13,
+    T0: 28, gamma: 0.58, lambda: 1,
+    kRep: 1 / 21                                // extension only: repair rate of photosynthetic damage (1/d)
+  };
+  // The two published variants of the temperature/bleaching constants
+  const SETS = {
+    paper: { Q10: 1.88, b: 5, label: 'Paper (Table 3)' },
+    code:  { Q10: 1.67, b: 6, label: "Authors' code" }
+  };
+  const SENSITIVE = { name: 'sensitive', mu0: 29.7, jCPm0: 2.8, jSGm0: 0.25, kROS: 80 };
+  // Brown et al. (2022) tolerant symbiont: resists ROS, but fixes less carbon and grows more slowly
+  const TOLERANT = { name: 'tolerant', mu0: 29.7, jCPm0: 1.0, jSGm0: 0.15, kROS: 250 };
+  const BASE_ENV = { L: 30, N: 2e-7, X: 2e-7 };
+  const BLEACHED_SH = 0.05;                     // Pfab et al. threshold for "bleached"
+
+  function params(setName, over) { return Object.assign({}, BASE, SETS[setName || 'code'], over || {}); }
+
+  // Synthesizing units (Kooijman): one substrate, and two co-limiting substrates
+  function SU1(m, A) { A = Math.max(A, 0); return (A + m <= 0) ? 0 : A * m / (A + m); }
+  function SU2(m, A, B) {
+    A = Math.max(A, 0); B = Math.max(B, 0);
+    const d = B * B * m + A * A * (B + m) + A * B * (B + m);
+    return d <= 0 ? 0 : A * B * (A + B) * m / d;
+  }
+  const alpha = (T, P) => Math.pow(P.Q10, (T - P.T0) / 10);
+  // sigma = intact fraction of photosynthetic machinery at steady state (beta0 in the paper)
+  const sigma = (T, mu, P) => 1 / (1 + Math.exp(P.gamma * (T - mu)));
+  const beta = (T, mu, P) => sigma(T, mu, P) / sigma(P.T0, mu, P);
+
+  /* Right-hand side. State y = {H, S[], jCP[], jSG[], Q[]}.
+     Returns derivatives and every flux (aux) so the interface can show the mechanism. */
+  function rates(y, T, env, syms, P, mem) {
+    const n = syms.length, a = alpha(T, P);
+    const jXm = a * P.jXm0, jNm = a * P.jNm0, jHGm = a * P.jHGm0, jHT = a * P.j0HT0, jST0 = a * P.j0ST0;
+    const jX = jXm * env.X / (env.X + P.KX), jN = jNm * env.N / (env.N + P.KN);
+    const rNH = P.sNH * P.nNH * jHT, rNS = P.sNS * P.nNS * jST0;
+    const H = y.H;
+    let St = 0, rhoCt = 0;
+    for (let i = 0; i < n; i++) { const s = Math.max(y.S[i], 1e-12); St += s; rhoCt += (y.jCP[i] - y.jSG[i] / P.yC) * s; }
+    const jHC = jX + rhoCt / H;                       // carbon reaching the host
+    const jNH = jN + P.nNX * jX + rNH;                // nitrogen available to the host
+    const hC = P.yC * jHC, hN = jNH / P.nNH;          // the two inputs to host growth
+    const jHG = SU2(jHGm, hC, hN);
+    const rhoN = jNH - P.nNH * jHG;                   // surplus N passed to symbionts
+    const jeC = Math.max(jHC - jHG / P.yC, 0);        // surplus host carbon (never negative)
+    const jCO2 = P.kCO2 * jeC;                        // ... spent concentrating CO2 for the symbionts
+    const rCH = P.sCH * (jHT + (1 - P.yC) / P.yC * jHG);
+    const shade = 1.256307 + 1.385969 * Math.exp(-6.479055 * St / H);
+    const jL = shade * P.astar * env.L;               // light absorbed per unit symbiont
+
+    const dS = [], djCP = [], djSG = [], dQ = [];
+    const w = { jCP: 0, jCPm: 0, jeL: 0, jNPQ: 0, cROS1: 0, jST: 0, jSG: 0, intact: 0, beta: 0, pC: 0, sC: 0, sN: 0, jSGm: 0, rhoC: 0 };
+    for (let i = 0; i < n; i++) {
+      const s = syms[i], Si = Math.max(y.S[i], 1e-12);
+      const intact = mem ? y.Q[i] : sigma(T, s.mu0, P);
+      const b = intact / sigma(P.T0, s.mu0, P);
+      const jCPm = a * b * s.jCPm0, jSGm = a * s.jSGm0;
+      const rCS = P.sCS * (jST0 + (1 - P.yC) / P.yC * y.jSG[i]);
+      const jeL = jL - y.jCP[i] / P.yCL;              // light absorbed but not used
+      const jNPQ = jeL > 0 ? SU1(P.kNPQ, jeL) : 0;    // safely dissipated as heat
+      const cROS1 = Math.max(0, jeL - jNPQ) / s.kROS; // reactive oxygen above baseline (cROS - 1)
+      const jST = jST0 * (1 + P.b * cROS1);           // turnover + expulsion
+      const pL = P.yCL * jL, pC = (jCO2 + rCH) * H / St + rCS;
+      const jCPt = SU2(jCPm, pL, pC) / (1 + cROS1);
+      const sC = P.yC * y.jCP[i], sN = (rhoN * H / St + rNS) / P.nNS;
+      const jSGt = SU2(jSGm, sC, sN);
+      dS[i] = y.S[i] * (y.jSG[i] - jST);
+      djCP[i] = P.lambda * (jCPt - y.jCP[i]);
+      djSG[i] = P.lambda * (jSGt - y.jSG[i]);
+      dQ[i] = 0;                                      // Q is advanced exactly in step(), see qStep
+      const f = Si / St;
+      w.jCP += f * y.jCP[i]; w.jCPm += f * jCPm; w.jeL += f * Math.max(jeL, 0); w.jNPQ += f * jNPQ; w.cROS1 += f * cROS1;
+      w.jST += f * jST; w.jSG += f * y.jSG[i]; w.intact += f * intact; w.beta += f * b; w.pC += f * pC;
+      w.sC += f * sC; w.sN += f * sN; w.jSGm += f * jSGm; w.rhoC += f * (y.jCP[i] - y.jSG[i] / P.yC);
+    }
+    const SH = St / H;
+    return {
+      dH: H * (jHG - jHT), dS, djCP, djSG, dQ,
+      aux: {
+        SH, fracTol: n > 1 ? Math.max(y.S[1], 0) / St : 0, alpha: a,
+        jCP: w.jCP, jCPm: w.jCPm, jL, jeL: w.jeL, jNPQ: w.jNPQ, cROS1: w.cROS1, jST: w.jST, jST0, jSG: w.jSG, jSGm: w.jSGm,
+        expel: w.jST - jST0, intact: w.intact, beta: w.beta,
+        rhoC: w.rhoC, cToHost: rhoCt / H, jX, jN, jHC, jNH, rhoN, nToSym: rhoN / SH, jeC, jCO2, co2ToSym: (jCO2 + rCH) / SH,
+        jHG, jHT, jHGm, netH: jHG - jHT, netS: w.jSG - w.jST,
+        lim: { hC, hN, sC: w.sC, sN: w.sN, pL: P.yCL * jL, pC: w.pC }
+      }
+    };
+  }
+
+  function axpy(y, d, h) {
+    return { H: y.H + h * d.dH, S: y.S.map((v, i) => v + h * d.dS[i]), jCP: y.jCP.map((v, i) => v + h * d.djCP[i]),
+      jSG: y.jSG.map((v, i) => v + h * d.djSG[i]), Q: y.Q.map((v, i) => v + h * d.dQ[i]) };
+  }
+  /* Damage memory (extension): dQ/dt = kRep [ (1 - Q) - exp(gamma (T - mu0)) Q ].
+     Linear in Q, so it is advanced with its exact solution over a time h at temperature T.
+     This stays stable however hot the water is, which an explicit step does not. */
+  function qStep(Q, T, syms, P, h) {
+    return Q.map((q, i) => { const E = Math.exp(P.gamma * (T - syms[i].mu0)), qs = 1 / (1 + E); return qs + (q - qs) * Math.exp(-P.kRep * (1 + E) * h); });
+  }
+  // One RK4 step. H is renormalised to 1 afterwards (all rates depend only on ratios); returns growth factor.
+  function step(y, t, dt, Tf, envF, syms, P, mem) {
+    const tm = t + dt / 2, te = t + dt;
+    const Qh = mem ? qStep(y.Q, Tf(t + dt / 4), syms, P, dt / 2) : y.Q, Qe = mem ? qStep(Qh, Tf(t + 3 * dt / 4), syms, P, dt / 2) : y.Q;
+    const at = (d, h, Q) => { const z = axpy(y, d, h); z.Q = Q; return z; };
+    const k1 = rates(y, Tf(t), envF(t), syms, P, mem), k2 = rates(at(k1, dt / 2, Qh), Tf(tm), envF(tm), syms, P, mem),
+      k3 = rates(at(k2, dt / 2, Qh), Tf(tm), envF(tm), syms, P, mem), k4 = rates(at(k3, dt, Qe), Tf(te), envF(te), syms, P, mem);
+    const c = (a, b, cc, d) => dt / 6 * (a + 2 * b + 2 * cc + d);
+    const H = y.H + c(k1.dH, k2.dH, k3.dH, k4.dH);
+    return {
+      grow: H / y.H,
+      y: {
+        H: 1,
+        S: y.S.map((v, i) => Math.max(v + c(k1.dS[i], k2.dS[i], k3.dS[i], k4.dS[i]), 1e-12) / H),
+        jCP: y.jCP.map((v, i) => v + c(k1.djCP[i], k2.djCP[i], k3.djCP[i], k4.djCP[i])),
+        jSG: y.jSG.map((v, i) => v + c(k1.djSG[i], k2.djSG[i], k3.djSG[i], k4.djSG[i])),
+        Q: Qe.slice()
+      }
+    };
+  }
+  function initState(syms, inits, T, P) {
+    return { H: 1, S: inits.slice(), jCP: syms.map(s => s.jCPm0), jSG: syms.map(() => 1), Q: syms.map(s => sigma(T, s.mu0, P)) };
+  }
+  const cloneState = y => ({ H: y.H, S: y.S.slice(), jCP: y.jCP.slice(), jSG: y.jSG.slice(), Q: y.Q.slice() });
+
+  // Paper's two-axis classification, plus a collapse flag (teaching addition, see run()).
+  function classify(SH, netH) {
+    const bl = SH < BLEACHED_SH, gr = netH > 0;
+    return bl ? (gr ? 'bleached-growing' : 'bleached-shrinking') : (gr ? 'healthy' : 'unbleached-shrinking');
+  }
+
+  /* Run a treatment.
+     cfg: { Tf(t), envF(t)->{L,N,X}, days, syms[], inits[] (S per type at t=0, as S/H), P, memory, mmm, spin, dt, every, y0 (skip spin-up) }
+     Returns daily series plus summary. */
+  function run(cfg) {
+    const P = cfg.P || params('code'), syms = cfg.syms || [SENSITIVE], mem = !!cfg.memory;
+    const dt = cfg.dt || 0.05, spin = cfg.spin == null ? 100 : cfg.spin, every = cfg.every || 1;
+    const Tf = cfg.Tf, envF = cfg.envF || (() => BASE_ENV), mmm = cfg.mmm == null ? 30 : cfg.mmm;
+    const share = cfg.inits ? cfg.inits.map(v => v / cfg.inits.reduce((a, b) => a + b, 0)) : [1];
+    let y = cfg.y0 ? cloneState(cfg.y0) : initState(syms, cfg.inits || [0.1], Tf(-spin), P);
+    if (!cfg.y0) for (let t = -spin; t < -1e-9; t += dt) y = step(y, t, dt, Tf, envF, syms, P, mem).y;
+    if (syms.length > 1 && !cfg.y0) { const St = y.S.reduce((a, b) => a + b, 0); y.S = share.map(f => f * St); } // set chosen mix at day 0
+    const keys = ['T', 'L', 'SH', 'fracTol', 'alpha', 'jCP', 'jCPm', 'jSGm', 'jHGm', 'jL', 'jeL', 'jNPQ', 'cROS1', 'jST', 'jST0', 'jSG', 'expel', 'intact', 'beta',
+      'cToHost', 'jX', 'jN', 'rhoN', 'nToSym', 'jCO2', 'co2ToSym', 'jHG', 'jHT', 'netH', 'netS'];
+    const s = { t: [], Hrel: [], loss: [], dhw: [], state: [], collapse: [], lim: [] }; keys.forEach(k => s[k] = []);
+    let Hrel = 1, Hpeak = 1, collapsed = false, hs = [], n = 0;
+    const steps = Math.round(cfg.days / dt), perDay = Math.round(1 / dt);
+    for (let k = 0; k <= steps; k++) {
+      const t = k * dt;
+      if (k % perDay === 0) {
+        const T = Tf(t), env = envF(t), A = rates(y, T, env, syms, P, mem).aux;
+        const h = T - mmm; hs.push(h >= 1 ? h : 0); if (hs.length > 84) hs.shift();   // NOAA-style: hotspots >= 1 C, 12-week window
+        if (Hrel > Hpeak) Hpeak = Hrel;
+        if (Hrel / Hpeak < 0.05) collapsed = true;                                    // teaching rule: host has lost 95% of its peak biomass
+        if (n % every === 0) {
+          s.t.push(t); A.T = T; A.L = env.L; keys.forEach(kk => s[kk].push(A[kk]));
+          s.Hrel.push(Hrel); s.loss.push(1 - Hrel / Hpeak); s.dhw.push(hs.reduce((a, b) => a + b, 0) / 7); s.lim.push(A.lim);
+          s.collapse.push(collapsed); s.state.push(collapsed ? 'collapsed' : classify(A.SH, A.netH));
+        }
+        n++;
+      }
+      if (k < steps) { const r = step(y, t, dt, Tf, envF, syms, P, mem); y = r.y; Hrel *= r.grow; }
+    }
+    const L = s.t.length - 1, minSH = Math.min.apply(null, s.SH), ever = minSH < BLEACHED_SH, maxLoss = Math.max.apply(null, s.loss);
+    const back = s.SH[L] >= BLEACHED_SH, growing = s.netH[L] > 0;
+    s.summary = {
+      peakT: Math.max.apply(null, s.T), maxDHW: Math.max.apply(null, s.dhw), minSH, minIntact: Math.min.apply(null, s.intact),
+      everBleached: ever, maxLoss, finalState: s.state[L], Hfinal: s.Hrel[L],
+      // "Stayed healthy" is reserved for runs with no bleaching and no real loss of host tissue
+      outcome: s.collapse[L] ? 'Host collapsed'
+        : ever ? (back ? (growing ? 'Bleached, then recovered' : 'Bleached; symbionts are back but the host is still shrinking') : (growing ? 'Bleached, host still growing' : 'Bleached, host shrinking'))
+        : !growing ? 'Did not bleach, but the host is shrinking'
+        : maxLoss > 0.1 ? 'Did not bleach, but the host lost tissue' : 'Stayed healthy'
+    };
+    s.final = y;
+    return s;
+  }
+
+  // Long run at constant conditions. opts.y0 lets you start from a given state (to trace hysteresis).
+  function steady(T, env, syms, P, opts) {
+    opts = opts || {}; syms = syms || [SENSITIVE]; env = env || BASE_ENV;
+    const dt = opts.dt || 0.1, days = opts.days || 1500, mem = !!opts.memory, Tf = () => T, eF = () => env;
+    let y = opts.y0 ? cloneState(opts.y0) : initState(syms, opts.inits || [0.1], T, P);
+    for (let t = 0; t < days; t += dt) y = step(y, t, dt, Tf, eF, syms, P, mem).y;
+    const A = rates(y, T, env, syms, P, mem).aux; A.T = T; A.state = classify(A.SH, A.netH); A.y = y;
+    return A;
+  }
+
+  root.CoralModel = { BASE, SETS, SENSITIVE, TOLERANT, BASE_ENV, BLEACHED_SH, params, SU1, SU2, alpha, sigma, beta, rates, step, qStep, initState, cloneState, classify, run, steady };
+})(typeof module !== 'undefined' && module.exports ? module.exports : (typeof window !== 'undefined' ? window : globalThis));
+
+/* ======================= shared interface helpers ======================= */
+const M = window.CoralModel;
+const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) { const v = attrs[k]; if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); }
+  kids.flat().forEach(k => { if (k != null) e.append(k.nodeType ? k : document.createTextNode(k)); });
+  return e;
+}
+function fmt(v, d) {
+  if (v == null || !isFinite(v)) return '–';
+  if (d != null) return v.toFixed(d);
+  const a = Math.abs(v); if (a === 0) return '0';
+  return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : a >= 0.01 ? v.toFixed(3) : v.toExponential(1);
+}
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = { ink: '#10323C', ink2: '#3F5C66', muted: '#6A828A', line: '#C9D9D7', grid: '#DFE9E7', s: ['#2a78d6', '#eb6834', '#1baf7a'],
+  lagoon: '#17788A', carbon: '#008300', nitro: '#2a78d6', co2: '#d55181', light: '#eda100', ros: '#e34948', gold: '#B8842F' };
+const STATE = {
+  'healthy': { c: '#3d9a6c', t: 'Not bleached, host growing' }, 'bleached-growing': { c: '#eda100', t: 'Bleached, host still growing' },
+  'bleached-shrinking': { c: '#e34948', t: 'Bleached, host shrinking' }, 'unbleached-shrinking': { c: '#6250d6', t: 'Not bleached, host shrinking' },
+  'collapsed': { c: '#56676d', t: 'Host collapsed' }
+};
+
+/* ------------------------------- line plot ------------------------------- */
+function niceTicks(a, b, n) {
+  const sp = (b - a) || 1, s0 = sp / (n || 4), mag = Math.pow(10, Math.floor(Math.log10(s0))), nm = s0 / mag,
+    st = (nm < 1.5 ? 1 : nm < 3 ? 2 : nm < 7 ? 5 : 10) * mag, t = [];
+  for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + st * 1e-6; v += st) t.push(Math.abs(v) < st * 1e-9 ? 0 : v);
+  return t;
+}
+function tickFmt(v, st) { const d = Math.max(0, -Math.floor(Math.log10(st) + 1e-9)); return v.toFixed(Math.min(d, 4)); }
+function drawPlot(cv, o) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return null;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const S = (o.series || []).filter(s => s.x && s.x.length), P = o.points || [];
+  let xMin = o.xMin, xMax = o.xMax, yMin = o.yMin, yMax = o.yMax;
+  const ys = [].concat(...S.map(s => s.y), P.map(p => p.y), (o.hlines || []).map(l => l.y)).filter(isFinite);
+  const xs = [].concat(...S.map(s => [s.x[0], s.x[s.x.length - 1]]), P.map(p => p.x));
+  if (xMin == null) xMin = Math.min(...xs); if (xMax == null) xMax = Math.max(...xs);
+  if (yMin == null) yMin = Math.min(...ys); if (yMax == null) yMax = Math.max(...ys);
+  if (!(yMax > yMin)) { yMin -= 1; yMax += 1; }
+  if (o.yMin == null) yMin -= (yMax - yMin) * 0.06; if (o.yMax == null) yMax += (yMax - yMin) * 0.08;
+  const late = [], mL = o.mL || (o.yLabel ? 60 : 46), mR = 10, mT = 8, mB = o.xLabel ? 32 : 20, pw = W - mL - mR, ph = H - mT - mB;
+  const X = x => mL + (x - xMin) / ((xMax - xMin) || 1) * pw, Y = y => mT + (1 - (y - yMin) / ((yMax - yMin) || 1)) * ph;
+  (o.bands || []).forEach(b => { c.fillStyle = b.color || 'rgba(227,73,72,.10)'; const x0 = X(Math.max(b.x0, xMin)), x1 = X(Math.min(b.x1, xMax)); if (x1 > x0) c.fillRect(x0, mT, x1 - x0, ph); });
+  c.font = '11px ' + (css('--sans') || 'sans-serif'); c.lineWidth = 1;
+  const yt = niceTicks(yMin, yMax, o.yTicks || 4), yst = yt.length > 1 ? yt[1] - yt[0] : 1;
+  yt.forEach(v => { const y = Math.round(Y(v)) + .5; c.strokeStyle = COL.grid; c.beginPath(); c.moveTo(mL, y); c.lineTo(W - mR, y); c.stroke();
+    c.fillStyle = COL.muted; c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText(o.yFmt ? o.yFmt(v) : tickFmt(v, yst), mL - 6, y); });
+  const xt = niceTicks(xMin, xMax, o.xTicks || 5), xst = xt.length > 1 ? xt[1] - xt[0] : 1;
+  c.textBaseline = 'top'; c.textAlign = 'center'; xt.forEach(v => { c.fillStyle = COL.muted; c.fillText(tickFmt(v, xst), X(v), H - mB + 5); });
+  if (o.xLabel) { c.fillStyle = COL.ink2; c.fillText(o.xLabel, mL + pw / 2, H - 14); }
+  if (o.yLabel) { c.save(); c.translate(11, mT + ph / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = COL.ink2; c.fillText(o.yLabel, 0, 0); c.restore(); }
+  c.strokeStyle = COL.line; c.beginPath(); c.moveTo(mL + .5, mT); c.lineTo(mL + .5, H - mB + .5); c.lineTo(W - mR, H - mB + .5); c.stroke();
+  (o.hlines || []).forEach(l => { if (l.y < yMin || l.y > yMax) return; const y = Math.round(Y(l.y)) + .5; c.strokeStyle = l.color || COL.muted; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(mL, y); c.lineTo(W - mR, y); c.stroke(); c.setLineDash([]);
+    if (l.label) late.push([l.label, l.left ? mL + 5 : W - mR - 3, y - 3, l.left ? 'left' : 'right', 'bottom']); });
+  (o.vlines || []).forEach(l => { const x = Math.round(X(l.x)) + .5; c.strokeStyle = l.color || COL.muted; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(x, mT); c.lineTo(x, H - mB); c.stroke(); c.setLineDash([]);
+    if (l.label) late.push([l.label, x + 4, mT + 2 + (l.dy || 0), 'left', 'top']); });
+  c.save(); c.beginPath(); c.rect(mL, mT - 2, pw + 2, ph + 4); c.clip();
+  S.forEach(s => { c.strokeStyle = s.color || COL.s[0]; c.lineWidth = s.w || 2; c.lineJoin = 'round'; c.setLineDash(s.dash || []); c.beginPath();
+    let pen = false; for (let i = 0; i < s.x.length; i++) { const v = s.y[i]; if (!isFinite(v)) { pen = false; continue; } const px = X(s.x[i]), py = Y(v); pen ? c.lineTo(px, py) : c.moveTo(px, py); pen = true; } c.stroke(); c.setLineDash([]); });
+  P.forEach(p => { const px = X(p.x), py = Y(p.y), r = p.r || 4.5; c.beginPath();
+    if (p.shape === 's') c.rect(px - r, py - r, 2 * r, 2 * r); else if (p.shape === 'd') { c.moveTo(px, py - r * 1.3); c.lineTo(px + r * 1.3, py); c.lineTo(px, py + r * 1.3); c.lineTo(px - r * 1.3, py); c.closePath(); } else c.arc(px, py, r, 0, 7);
+    c.fillStyle = p.hollow ? '#fff' : p.color; c.fill(); c.lineWidth = p.hollow ? 2 : 1.5; c.strokeStyle = p.hollow ? p.color : '#fff'; c.stroke(); });
+  c.restore();
+  if (o.cursor != null && o.cursor >= xMin && o.cursor <= xMax) {
+    const x = Math.round(X(o.cursor)) + .5; c.strokeStyle = 'rgba(16,50,60,.45)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, mT); c.lineTo(x, H - mB); c.stroke();
+    S.forEach(s => { if (s.noDot) return; let i = 0; while (i < s.x.length - 1 && s.x[i + 1] <= o.cursor) i++; const v = s.y[i]; if (!isFinite(v)) return;
+      c.beginPath(); c.arc(X(s.x[i]), Y(v), 4, 0, 7); c.fillStyle = s.color || COL.s[0]; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke(); });
+  }
+  // threshold labels go on last, with a halo, so curves never hide them
+  c.font = '11px ' + (css('--sans') || 'sans-serif'); c.lineJoin = 'round';
+  late.forEach(([t, x, y, al, bl]) => { c.textAlign = al; c.textBaseline = bl; c.lineWidth = 4; c.strokeStyle = 'rgba(251,253,252,.92)'; c.strokeText(t, x, y); c.fillStyle = COL.ink2; c.fillText(t, x, y); });
+  (o.labels || []).forEach(l => { c.fillStyle = l.color || COL.ink2; c.textAlign = l.align || 'left'; c.textBaseline = 'middle'; c.font = (l.bold ? '700 ' : '') + '11.5px ' + (css('--sans') || 'sans-serif'); c.fillText(l.text, X(l.x) + (l.dx || 0), Y(l.y) + (l.dy || 0)); });
+  return { X, Y, xInv: px => xMin + (px - mL) / pw * (xMax - xMin), yInv: py => yMin + (1 - (py - mT) / ph) * (yMax - yMin) };
+}
+
+/* ------------------------- equations and glossary ------------------------- */
+const SYM = {
+  H: ['H', 'Host biomass', 'mol C'], S: ['S', 'Symbiont biomass', 'mol C'], T: ['T', 'Temperature', '°C'],
+  T0: ['T<sub>0</sub>', 'Reference temperature (28 °C), where the original model applies unchanged', '°C'],
+  jHG: ['j<sub>HG</sub>', 'Host growth rate', 'per day'], jHT: ['j<sub>HT</sub>', 'Host biomass turnover (upkeep)', 'per day'],
+  jSG: ['j<sub>SG</sub>', 'Symbiont growth rate', 'per day'], jST: ['j<sub>ST</sub>', 'Symbiont loss rate: turnover plus expulsion', 'per day'],
+  jST0: ['j<sub>ST,0</sub>', 'Baseline symbiont turnover', 'per day'],
+  jHGm: ['j<sub>HGm</sub>', 'Maximum host growth rate', 'per day'], jSGm: ['j<sub>SGm</sub>', 'Maximum symbiont growth rate', 'per day'],
+  jCP: ['j<sub>CP</sub>', 'Photosynthesis actually achieved', 'mol C per mol C of symbiont per day'],
+  jCPm: ['j<sub>CPm</sub>', 'Maximum possible photosynthesis rate', 'mol C per mol C per day'],
+  jCPm0: ['j<sup>0</sup><sub>CPm</sub>', 'Maximum photosynthesis at the reference temperature (2.8)', 'mol C per mol C per day'],
+  jL: ['j<sub>L</sub>', 'Light absorbed per unit of symbiont', 'mol photons per mol C per day'],
+  L: ['L', 'Light reaching the coral', 'mol photons m⁻² d⁻¹'],
+  A: ['A', 'Light amplification: with fewer symbionts there is less self-shading, so each cell absorbs more', '-'],
+  astar: ['ā*', 'Light-absorbing cross-section of symbionts (1.34)', 'm² per mol C'],
+  yCL: ['y<sub>CL</sub>', 'Carbon fixed per photon used (0.1)', 'mol C per mol photons'], yC: ['y<sub>C</sub>', 'Biomass made per unit of carbon (0.8)', '-'],
+  jeL: ['j<sub>eL</sub>', 'Excess light: absorbed but not used by photosynthesis', 'mol photons per mol C per day'],
+  jNPQ: ['j<sub>NPQ</sub>', 'Excess light safely shed as heat (non-photochemical quenching)', 'mol photons per mol C per day'],
+  kNPQ: ['k<sub>NPQ</sub>', 'Capacity of that safety valve (112)', 'mol photons per mol C per day'],
+  cROS: ['c<sub>ROS</sub>', 'Reactive oxygen relative to normal (1 = normal)', '-'],
+  kROS: ['k<sub>ROS</sub>', 'Excess light that doubles reactive oxygen (80; 250 for the tolerant symbiont)', 'mol photons per mol C per day'],
+  b: ['b', 'How strongly reactive oxygen drives expulsion', '-'],
+  rhoC: ['ρ<sub>C</sub>', 'Surplus carbon the symbiont passes to the host', 'mol C per mol C of symbiont per day'],
+  rhoN: ['ρ<sub>N</sub>', 'Surplus nitrogen the host passes to the symbionts', 'mol N per mol C of host per day'],
+  jCO2: ['j<sub>CO₂</sub>', 'CO₂ the host concentrates for its symbionts', 'mol CO₂ per mol C of host per day'],
+  kCO2: ['k<sub>CO₂</sub>', 'CO₂ delivered per unit of surplus host carbon (10)', '-'],
+  jeC: ['j<sub>eC</sub>', 'Host carbon left over after growth', 'mol C per mol C per day'],
+  jHC: ['j<sub>HC</sub>', 'Carbon reaching the host: food plus sugars from symbionts', 'mol C per mol C per day'],
+  jX: ['j<sub>X</sub>', 'Feeding rate on plankton', 'mol C per mol C per day'], jN: ['j<sub>N</sub>', 'Uptake of dissolved nitrogen', 'mol N per mol C per day'],
+  jNH: ['j<sub>NH</sub>', 'Nitrogen available to the host', 'mol N per mol C per day'],
+  nNH: ['n<sub>NH</sub>', 'Nitrogen per carbon in host tissue (0.18)', '-'], nNS: ['n<sub>NS</sub>', 'Nitrogen per carbon in symbionts (0.13)', '-'], nNX: ['n<sub>NX</sub>', 'Nitrogen per carbon in prey (0.2)', '-'],
+  rCH: ['r<sub>CH</sub>', 'CO₂ recycled from host respiration', 'per day'], rCS: ['r<sub>CS</sub>', 'CO₂ recycled from symbiont respiration', 'per day'],
+  rNH: ['r<sub>NH</sub>', 'Nitrogen recycled from host turnover', 'per day'], rNS: ['r<sub>NS</sub>', 'Nitrogen recycled from symbiont turnover', 'per day'],
+  alpha: ['α', 'Metabolic speed-up with temperature (1 at 28 °C)', '-'], beta: ['β', 'Photosynthetic damage factor (1 at 28 °C, falls toward 0 when hot)', '-'],
+  Q10: ['Q<sub>10</sub>', 'Factor by which rates rise per 10 °C', '-'], gamma: ['γ', 'Steepness of the damage curve (0.58)', 'per °C'],
+  mu0: ['μ<sub>0</sub>', 'Temperature at which half the photosynthetic capacity is lost (29.7 °C)', '°C'],
+  sig: ['σ', 'Fraction of photosynthetic machinery intact at steady state', '-'],
+  Q: ['Q', 'Fraction of photosynthetic machinery currently intact (extension)', '-'], kr: ['k<sub>r</sub>', 'Repair rate of photosynthetic damage (extension)', 'per day'],
+  SU: ['F', 'Synthesizing unit: output from two ingredients, capped at a maximum m', '-'],
+  X: ['X', 'Prey (plankton) in the water', 'mol C per litre'], N: ['N', 'Dissolved inorganic nitrogen in the water', 'mol N per litre'],
+  DHW: ['DHW', 'Degree heating weeks: accumulated heat above the bleaching threshold over 12 weeks', '°C-weeks'], MMM: ['MMM', 'Usual summer maximum: the long-term average temperature of the warmest month', '°C'],
+  KX: ['K<sub>X</sub>', 'Prey concentration giving half the maximum feeding rate', 'mol C per litre'], KN: ['K<sub>N</sub>', 'Nitrogen concentration giving half the maximum uptake', 'mol N per litre'],
+  jXm: ['j<sub>Xm</sub>', 'Maximum feeding rate', 'per day'], jNm: ['j<sub>Nm</sub>', 'Maximum nitrogen uptake rate', 'per day'], m: ['m', 'Maximum rate of the process', 'per day']
+};
+let LIVE = {};                                   // current numbers, shown in the symbol tooltip
+const s = new Proxy({}, { get: (_, k) => SYM[k] ? `<span class="sym" tabindex="0" data-k="${k}">${SYM[k][0]}</span>` : k });
+// small "i" button that explains a label on hover, focus or tap
+const info = (text, name) => h('button', { type: 'button', class: 'info', 'data-tip': text, 'aria-label': 'What is ' + (name || 'this') + '?' }, 'i');
+const fr = (a, b) => `<span class="fr"><span>${a}</span><span>${b}</span></span>`;
+const eq = (body, note) => `<div class="eq"><span class="m">${body}</span>${note ? `<span class="note">${note}</span>` : ''}</div>`;
+(function tipSetup() {
+  const tip = h('div', { id: 'tip', role: 'tooltip' }); document.addEventListener('DOMContentLoaded', () => document.body.append(tip));
+  const show = e => { const el = e.target.closest && e.target.closest('.sym,[data-tip]'); if (!el) { tip.style.display = 'none'; return; }
+    if (el.dataset.tip) tip.textContent = el.dataset.tip;
+    else { const d = SYM[el.dataset.k], v = LIVE[el.dataset.k]; tip.innerHTML = `<b>${d[1]}</b><i>${d[2] === '-' ? 'no units' : d[2]}</i>${v != null && isFinite(v) ? `<br>now: ${fmt(v)}` : ''}`; }
+    tip.style.display = 'block'; const r = el.getBoundingClientRect(), tw = tip.offsetWidth;
+    tip.style.left = clamp(r.left + r.width / 2 - tw / 2, 6, innerWidth - tw - 6) + 'px'; tip.style.top = (r.top - tip.offsetHeight - 8 < 4 ? r.bottom + 8 : r.top - tip.offsetHeight - 8) + 'px'; };
+  document.addEventListener('pointerover', show); document.addEventListener('focusin', show); document.addEventListener('click', show);
+  document.addEventListener('scroll', () => tip.style.display = 'none', true); document.addEventListener('keydown', e => { if (e.key === 'Escape') tip.style.display = 'none'; });
+})();
+
+/* ------------------------ "inside the coral" diagram ------------------------ */
+function makeFlux(host) {
+  const AR = [ // id, from, to, colour
+    ['light', 56, 88, 132, 98, COL.light], ['carbon', 186, 164, 186, 286, COL.carbon], ['nitro', 262, 288, 262, 166, COL.nitro], ['co2', 334, 288, 334, 166, COL.co2],
+    ['din', 74, 326, 132, 326, COL.nitro], ['food', 74, 368, 132, 368, COL.ink2], ['expel', 380, 140, 430, 140, COL.ros], ['grow', 380, 338, 430, 338, COL.ink2]
+  ];
+  const T = (x, y, txt, o) => `<text x="${x}" y="${y}" font-size="${(o && o.z) || 12.5}" fill="${(o && o.c) || COL.ink2}"${o && o.b ? ' font-weight="700"' : ''}${o && o.a ? ` text-anchor="${o.a}"` : ''}${o && o.id ? ` id="${o.id}"` : ''}>${txt}</text>`;
+  host.innerHTML = `<svg viewBox="0 0 600 400" role="img" aria-label="Diagram of the exchanges between the coral host and its symbionts">
+   <circle cx="34" cy="86" r="18" fill="${COL.light}"/>${T(34, 124, 'light', { a: 'middle' })}
+   <rect x="136" y="44" width="240" height="120" rx="12" fill="#F3ECDD" stroke="${COL.gold}" stroke-width="1.5"/>
+   ${T(150, 68, 'Symbionts (algae)', { b: 1, z: 15, c: '#7A5415' })}${T(150, 90, '', { id: 'fx-plim' })}${T(150, 108, '', { id: 'fx-slim' })}${T(150, 148, 'photosystems intact')}
+   <rect x="276" y="138" width="88" height="11" rx="3" fill="#fff" stroke="${COL.line}"/><rect id="fx-intact" x="276" y="138" width="88" height="11" rx="3" fill="${COL.gold}"/>
+   <rect x="136" y="290" width="240" height="96" rx="12" fill="#E3EFF1" stroke="${COL.lagoon}" stroke-width="1.5"/>
+   ${T(150, 316, 'Coral host', { b: 1, z: 15, c: '#0E5463' })}${T(150, 338, '', { id: 'fx-hlim' })}
+   ${AR.map(a => `<path id="fx-${a[0]}" fill="${a[5]}"/><path id="fl-${a[0]}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-dasharray="2 11" stroke-linecap="round"/>`).join('')}
+   ${T(199, 222, 'sugars', { b: 1, c: COL.carbon })}${T(199, 238, '', { id: 'fv-carbon', z: 12 })}${T(275, 222, 'nitrogen', { b: 1, c: COL.nitro })}${T(275, 238, '', { id: 'fv-nitro', z: 12 })}
+   ${T(347, 222, 'CO₂', { b: 1, c: COL.co2 })}${T(347, 238, '', { id: 'fv-co2', z: 12 })}${T(36, 312, 'dissolved N')}${T(36, 354, 'food')}
+   ${T(392, 36, 'Where the absorbed light goes', { b: 1 })}
+   <rect id="fb-used" x="392" y="44" height="14" fill="${COL.carbon}"/><rect id="fb-npq" y="44" height="14" fill="#9DB3B6"/><rect id="fb-ex" y="44" height="14" fill="${COL.ros}"/>
+   ${T(392, 77, '', { id: 'fb-t1', z: 12 })}${T(392, 93, '', { id: 'fb-t2', z: 12 })}${T(392, 109, '', { id: 'fb-t3', z: 12 })}
+   ${T(438, 136, 'expelled', { b: 1, c: COL.ros })}${T(438, 152, '', { id: 'fv-expel', z: 12 })}${T(438, 168, '', { id: 'fv-ros', z: 12 })}
+   ${T(438, 334, 'growth', { b: 1, c: COL.ink, id: 'fv-growl' })}${T(438, 350, '', { id: 'fv-grow', z: 12 })}
+  </svg>`;
+  host.classList.add('fluxbox');
+  const g = id => host.querySelector('#' + id), off = {}, spd = {};
+  // "normal" = a settled coral at 28 C, light 30, normal nitrogen and food, for the chosen parameter set
+  let ref, R; const api = {};
+  function setRef(P) { ref = M.steady(28, null, null, P || M.params('code'), { days: 600 }); api.ref = ref;
+    R = { light: ref.jL, carbon: ref.cToHost, nitro: ref.rhoN, co2: ref.jCO2, food: ref.jX, din: ref.jN, expel: ref.jST0 * 2, grow: ref.netH }; }
+  setRef();
+  function arrow(a, v) {
+    const id = a[0], x0 = a[1], y0 = a[2], x1 = a[3], y1 = a[4], on = v > 1e-9, r = Math.max(v, 0) / R[id], w = on ? clamp(1.5 + 8 * Math.sqrt(r), 1.5, 15) : 1.2;
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = -uy, ny = ux, hl = Math.min(L * 0.5, 9 + w * 0.7), hw = w / 2 + 4.5, bx = x1 - ux * hl, by = y1 - uy * hl, k = w / 2;
+    g('fx-' + id).setAttribute('d', `M${x0 + nx * k} ${y0 + ny * k}L${bx + nx * k} ${by + ny * k}L${bx + nx * hw} ${by + ny * hw}L${x1} ${y1}L${bx - nx * hw} ${by - ny * hw}L${bx - nx * k} ${by - ny * k}L${x0 - nx * k} ${y0 - ny * k}Z`);
+    g('fx-' + id).setAttribute('opacity', on ? 1 : .3); const f = g('fl-' + id); f.setAttribute('d', `M${x0} ${y0}L${bx} ${by}`); f.setAttribute('stroke-width', Math.max(1, w * .3)); f.setAttribute('opacity', on && w > 3 ? 1 : 0);
+    spd[id] = on ? 14 + 34 * Math.sqrt(Math.min(r, 4)) : 0;
+  }
+  function update(A) {
+    const V = { light: A.jL, carbon: A.cToHost, nitro: A.rhoN, co2: A.jCO2, food: A.jX, din: A.jN, expel: A.expel, grow: A.netH }; AR.forEach(a => arrow(a, V[a[0]]));
+    const used = A.jCP / 0.1, tot = Math.max(A.jL, 1e-9), ex = Math.max(0, A.jeL - A.jNPQ), W = 200;
+    const wu = clamp(used / tot, 0, 1) * W, wn = clamp(A.jNPQ / tot, 0, 1) * W, we = clamp(ex / tot, 0, 1) * W;
+    g('fb-used').setAttribute('width', Math.max(wu - 1, 0)); g('fb-npq').setAttribute('x', 392 + wu); g('fb-npq').setAttribute('width', Math.max(wn - 1, 0)); g('fb-ex').setAttribute('x', 392 + wu + wn); g('fb-ex').setAttribute('width', we);
+    g('fb-t1').textContent = `${fmt(100 * used / tot, 0)}% used for photosynthesis`; g('fb-t2').textContent = `${fmt(100 * A.jNPQ / tot, 0)}% shed safely as heat`; g('fb-t3').textContent = `${fmt(100 * ex / tot, 0)}% overflows into reactive oxygen`;
+    g('fx-intact').setAttribute('width', 88 * clamp(A.intact, 0, 1));
+    const L = A.lim, low = pairs => pairs.reduce((a, b) => b[0] < a[0] ? b : a)[1];
+    g('fx-plim').textContent = 'photosynthesis limited by ' + low([[A.jCPm, 'its capacity'], [L.pL, 'light'], [L.pC, 'CO₂']]);
+    g('fx-slim').textContent = 'growth limited by ' + low([[A.jSGm, 'its top speed'], [L.sC, 'carbon'], [L.sN, 'nitrogen']]);
+    g('fx-hlim').textContent = 'growth limited by ' + low([[A.jHGm, 'its top speed'], [L.hC, 'carbon'], [L.hN, 'nitrogen']]);
+    g('fv-carbon').textContent = fmt(100 * Math.max(A.cToHost, 0) / R.carbon, 0) + '%'; g('fv-nitro').textContent = fmt(100 * Math.max(A.rhoN, 0) / R.nitro, 0) + '%'; g('fv-co2').textContent = fmt(100 * Math.max(A.jCO2, 0) / R.co2, 0) + '%';
+    g('fv-expel').textContent = fmt(100 * A.expel, 1) + '% per day'; g('fv-ros').textContent = 'reactive oxygen ×' + fmt(1 + A.cROS1, 2);
+    g('fv-growl').textContent = A.netH >= 0 ? 'growth' : 'shrinking'; g('fv-growl').setAttribute('fill', A.netH >= 0 ? COL.ink : COL.ros); g('fv-grow').textContent = (A.netH >= 0 ? '+' : '−') + fmt(100 * Math.abs(A.netH), 1) + '% per day';
+  }
+  function tick(dt) { if (REDUCED) return; for (const a of AR) { const id = a[0]; off[id] = ((off[id] || 0) - spd[id] * dt) % 13; g('fl-' + id).setAttribute('stroke-dashoffset', off[id]); } }
+  return Object.assign(api, { update, tick, setRef });
+}
+
+/* --------------------------- tank and microscope --------------------------- */
+function makeTank(tank, mic) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), tc = tank.getContext('2d'), mc = mic ? mic.getContext('2d') : null;
+  let W = 0, H = 0, segs = [], cells = [], bub = [];
+  const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), rgb = (a, al) => `rgba(${a.map(Math.round).join(',')},${al == null ? 1 : al})`;
+  const GOLD = [176, 122, 52], DEEP = [112, 72, 30], BONE = [244, 240, 230], OLIVE = [128, 126, 58], TURF = [108, 122, 96];
+  function build() {
+    W = tank.clientWidth; H = tank.clientHeight; if (!W) return; tank.width = W * dpr; tank.height = H * dpr;
+    const r = rng(11); segs = [];
+    const bx = W * 0.44, by = H - 26, TR = 5;
+    for (let i = 0; i < TR; i++) { const a = -Math.PI / 2 + (i / (TR - 1) - 0.5) * 1.15; (function grow(x, y, ang, len, w, d) {
+      const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+      segs.push({ x1: x, y1: y, x2, y2, w: Math.max(w, 2.2), tip: d <= 0, k: clamp(0.1 + 0.9 * r(), 0, 1) });
+      if (d <= 0) return; const n = 2 + (r() < 0.4 ? 1 : 0);
+      for (let j = 0; j < n; j++) grow(x2, y2, ang + (r() - 0.5) * 1.0, len * (0.68 + 0.1 * r()), w * 0.68, d - 1);
+    })(bx + (i - 2) * 11, by, a, H * 0.22, 13, 3); }
+    const r2 = rng(23); cells = []; for (let i = 0; i < 70; i++) { let x, y; do { x = r2() * 2 - 1; y = r2() * 2 - 1; } while (x * x + y * y > 0.8); cells.push({ x, y, r: 0.085 + r2() * 0.04, q: r2() }); }
+    bub = []; for (let i = 0; i < 8; i++) bub.push({ x: 0.08 + r2() * 0.6, s: 0.3 + r2() * 0.6, o: r2(), r: 1.4 + r2() * 2 });
+    if (mic) { mic.width = mic.clientWidth * dpr; mic.height = mic.clientHeight * dpr; }
+  }
+  /* st: {T, rel (S/H relative to healthy start), loss (fraction of host biomass lost from its peak), tol (tolerant share), sh} */
+  function draw(time, st) {
+    if (!W) build(); if (!W) return;
+    const c = tc; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#8FD0D8'); g.addColorStop(1, '#3E97A8'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    if (!REDUCED) { c.globalAlpha = 0.10; c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { c.beginPath(); c.ellipse(W * 0.4 + Math.sin(time * 0.45 + i * 1.7) * 30, 22 + i * 34 + Math.sin(time * 0.6 + i) * 5, 150, 8, 0, 0, 7); c.fill(); } c.globalAlpha = 1; }
+    c.fillStyle = '#E3D2AC'; c.beginPath(); c.moveTo(0, H - 22); c.quadraticCurveTo(W / 2, H - 38, W, H - 20); c.lineTo(W, H); c.lineTo(0, H); c.closePath(); c.fill();
+    const pale = 1 - smooth(0.3, 1.0, st.rel), dark = smooth(1.15, 2.3, st.rel);
+    let tis = mix(mix(GOLD, DEEP, dark), BONE, pale); tis = mix(tis, OLIVE, 0.3 * (st.tol || 0) * (1 - pale));
+    c.lineCap = 'round';
+    for (const s of segs) { c.strokeStyle = '#EFE9DC'; c.lineWidth = s.w + 2.2; c.beginPath(); c.moveTo(s.x1, s.y1); c.lineTo(s.x2, s.y2); c.stroke(); }
+    for (const s of segs) { const dead = st.loss > s.k; c.strokeStyle = dead ? rgb(TURF, 0.92) : rgb(tis, 1 - 0.18 * pale); c.lineWidth = dead ? s.w * 0.9 : s.w; c.beginPath(); c.moveTo(s.x1, s.y1); c.lineTo(s.x2, s.y2); c.stroke();
+      if (!dead) { c.fillStyle = rgb(mix(tis, [70, 46, 20], 0.5), 0.35 * (1 - pale)); c.beginPath(); c.arc(s.x2, s.y2, Math.max(s.w * 0.22, 1), 0, 7); c.fill(); } }
+    if (!REDUCED) { c.fillStyle = 'rgba(255,255,255,.5)'; for (const b of bub) { const y = H - 22 - ((time * b.s * 40 + b.o * H) % (H - 26)); c.beginPath(); c.arc(b.x * W, y, b.r, 0, 7); c.fill(); } }
+    // thermometer
+    const tx = 20, t0 = 22, t1 = H - 58, fr2 = clamp((st.T - 20) / 17, 0.03, 1);
+    c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 7; c.beginPath(); c.moveTo(tx, t0); c.lineTo(tx, t1); c.stroke();
+    c.strokeStyle = COL.ros; c.lineWidth = 3; c.beginPath(); c.moveTo(tx, t1); c.lineTo(tx, t1 - (t1 - t0) * fr2); c.stroke(); c.fillStyle = COL.ros; c.beginPath(); c.arc(tx, t1 + 4, 6, 0, 7); c.fill();
+    c.fillStyle = '#fff'; c.font = '700 13px ' + (css('--sans') || 'sans-serif'); c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(st.T.toFixed(1) + ' °C', tx + 12, t1 + 5);
+    if (mc) {
+      const w = mic.clientWidth, R = w / 2; mc.setTransform(dpr, 0, 0, dpr, 0, 0); mc.clearRect(0, 0, w, w); mc.save(); mc.beginPath(); mc.arc(R, R, R - 4, 0, 7); mc.clip();
+      mc.fillStyle = '#EBD3BF'; mc.fillRect(0, 0, w, w); const n = Math.round(cells.length * clamp(st.rel / 1.9, 0, 1));
+      for (let i = 0; i < n; i++) { const p = cells[i], x = R + p.x * (R - 6), y = R + p.y * (R - 6), rr = p.r * R, tol = p.q < (st.tol || 0);
+        mc.fillStyle = tol ? '#6E7A30' : '#9A6626'; mc.beginPath(); mc.arc(x, y, rr, 0, 7); mc.fill(); mc.fillStyle = tol ? 'rgba(170,184,120,.9)' : 'rgba(220,178,116,.9)'; mc.beginPath(); mc.arc(x - rr * 0.3, y - rr * 0.3, rr * 0.4, 0, 7); mc.fill(); }
+      mc.restore(); mc.strokeStyle = '#0C2A33'; mc.lineWidth = 6; mc.beginPath(); mc.arc(R, R, R - 4, 0, 7); mc.stroke();
+    }
+  }
+  return { build, draw };
+}
+
+/* ================================ the lab ================================ */
+const LAB = (() => {
+  const DEF = { set: 'code', lam: 1, mem: false, rep: 21, mode: 1, share: 10, dmu: 0, base: 'flat', flatT: 27, seaMin: 24, seaMax: 30, days: 200, nodes: [], preset: 'heatwave',
+    L: 30, Nx: 1, Xx: 1, iv: false, iv0: 50, iv1: 112, shade: 20, feed: 1, din: 1, mmm: 30, show: ['T', 'SH', 'PS', 'ROS', 'GR', 'DHW'] };
+  const LIM = { rep: [3, 60], share: [1, 60], dmu: [0, 4], flatT: [22, 35], seaMin: [18, 28], seaMax: [26, 35], days: [30, 1500], L: [5, 45], Nx: [0, 5], Xx: [0, 5], iv0: [0, 1500], iv1: [0, 1500], shade: [0, 60], feed: [1, 5], din: [0, 1], mmm: [27, 32] };
+  const TMIN = 18, TMAX = 37;                      // the lab keeps water temperature inside this range
+  const st = JSON.parse(JSON.stringify(DEF));
+  let sim = null, pins = [], idx = 0, fidx = 0, playing = false, tank, flux, sel = -1, drag = -1, dirty = true, active = true, plotMaps = {}, refSet = 'code';
+  const N = a => a.map(([d, v]) => ({ d, a: v }));
+  const PRE = {
+    heatwave: { n: 'Heatwave', base: 'flat', flatT: 27, days: 200, nodes: [[0, 0], [50, 0], [52, 6], [110, 6], [112, 0], [200, 0]] },
+    double: { n: 'Two heatwaves', base: 'flat', flatT: 27, days: 300, nodes: [[0, 0], [40, 0], [42, 6.5], [80, 6.5], [82, 0], [160, 0], [162, 6.5], [200, 6.5], [202, 0], [300, 0]] },
+    mhw: { n: 'Gradual heatwave', base: 'flat', flatT: 27, days: 220, nodes: [[0, 0], [40, 0.5], [75, 5.5], [100, 6.2], [140, 1.2], [170, 0], [220, 0]] },
+    steady: { n: 'Steady', base: 'flat', flatT: 27, days: 200, nodes: [[0, 0], [200, 0]] },
+    season: { n: 'A normal year', base: 'seasonal', seaMin: 24, seaMax: 30, days: 365, nodes: [[0, 0], [365, 0]] },
+    summer: { n: 'A hot summer', base: 'seasonal', seaMin: 24, seaMax: 30, days: 365, nodes: [[0, 0], [130, 0], [160, 4], [205, 4], [235, 0], [365, 0]] },
+    fig3a: { n: 'Paper Fig. 3, moderate', base: 'seasonal', seaMin: 20, seaMax: 30, days: 365, nodes: [[0, 0], [365, 0]] },
+    fig3b: { n: 'Paper Fig. 3, severe', base: 'seasonal', seaMin: 20, seaMax: 34, days: 365, nodes: [[0, 0], [365, 0]] }
+  };
+  function applyPreset(k) { const p = PRE[k]; st.preset = k; ['base', 'flatT', 'seaMin', 'seaMax', 'days'].forEach(q => { if (p[q] != null) st[q] = p[q]; }); st.nodes = N(p.nodes); sel = -1; }
+
+  /* ---------- forcing ---------- */
+  const baseT = t => st.base === 'flat' ? st.flatT : (st.seaMin + st.seaMax) / 2 - (st.seaMax - st.seaMin) / 2 * Math.cos(2 * Math.PI * t / 365);
+  function anom(t) { const n = st.nodes; if (t <= n[0].d) return n[0].a; for (let i = 1; i < n.length; i++) if (t <= n[i].d) { const a = n[i - 1], b = n[i]; return a.a + (b.a - a.a) * (t - a.d) / ((b.d - a.d) || 1e-9); } return n[n.length - 1].a; }
+  const rawT = t => baseT(t) + anom(t), Tf = t => clamp(rawT(t), TMIN, TMAX);   // what is drawn is exactly what is run
+  const ivSpan = () => [Math.min(st.iv0, st.iv1), Math.max(st.iv0, st.iv1)];
+  function config() {
+    const P = M.params(st.set, { kRep: 1 / st.rep, lambda: st.lam });
+    const syms = st.mode === 1 ? [M.SENSITIVE] : [M.SENSITIVE, Object.assign({}, M.TOLERANT, { mu0: M.TOLERANT.mu0 + st.dmu })];
+    const inits = st.mode === 1 ? [0.1] : [0.1 * (1 - st.share / 100), 0.1 * st.share / 100];
+    const e0 = { L: st.L, N: 2e-7 * st.Nx, X: 2e-7 * st.Xx }, e1 = { L: st.L * (1 - st.shade / 100), N: e0.N * st.din, X: e0.X * st.feed }, [a, b] = ivSpan();
+    const envF = st.iv ? t => (t >= a && t < b ? e1 : e0) : () => e0;
+    return { Tf, envF, days: st.days, syms, inits, P, memory: st.mem, mmm: st.mmm, dt: st.lam > 1 ? 0.025 : st.days > 700 ? 0.1 : 0.05 };
+  }
+  function derive(s) {
+    s.rel = s.SH.map(v => v / s.SH[0]); s.intactPct = s.intact.map(v => 100 * v); s.ros = s.cROS1.map(v => 1 + v); s.grPct = s.netH.map(v => 100 * v);
+    s.lossPct = s.loss.map(v => 100 * v); s.tolPct = s.fracTol.map(v => 100 * v); s.chPct = s.cToHost.map(v => 100 * v / flux.ref.cToHost);
+    s.bands = []; let on = -1; s.T.forEach((T, i) => { const hot = T >= st.mmm + 1; if (hot && on < 0) on = s.t[i]; if ((!hot || i === s.T.length - 1) && on >= 0) { s.bands.push({ x0: on, x1: s.t[i] }); on = -1; } });
+    if (st.iv) { const [a, b] = ivSpan(); s.bands.push({ x0: a, x1: b, color: 'rgba(42,120,214,.10)' }); }
+    return s;
+  }
+  function auxAt(s, i) { const A = {}; ['jL', 'cToHost', 'rhoN', 'jCO2', 'jX', 'jN', 'expel', 'netH', 'jCP', 'jCPm', 'jSGm', 'jHGm', 'jeL', 'jNPQ', 'intact', 'cROS1'].forEach(k => A[k] = s[k][i]); A.lim = s.lim[i]; return A; }
+  function runNow() {
+    dirty = false; st.nodes.forEach(n => { n.d = clamp(n.d, 0, st.days); }); st.nodes[0].d = 0;
+    if (refSet !== st.set) { flux.setRef(M.params(st.set)); refSet = st.set; }
+    sim = derive(M.run(config())); idx = clamp(idx, 0, sim.t.length - 1); fidx = idx; $('#scrub').max = sim.t.length - 1; $('#scrub').value = idx;
+    let capped = false; for (let d = 0; d <= st.days; d++) { const T = rawT(d); if (T > TMAX + 1e-9 || T < TMIN - 1e-9) capped = true; }
+    $('#capNote').hidden = !capped;
+    drawRibbon(); renderOutcome(); render(); drawEditor(); shadeKey(); saveHash();
+  }
+  const touch = () => { dirty = true; };
+
+  /* ---------- plots ---------- */
+  const PLOTS = [
+    { k: 'T', t: 'Temperature', u: '°C', yl: '°C', y: 'T', d: 1, hl: () => [{ y: st.mmm + 1, label: 'usual summer maximum + 1 °C', color: COL.ros }],
+      tip: 'Water temperature in the tank. Pink shading marks days at least 1 °C above the usual summer maximum, the level from which heat stress is counted.' },
+    { k: 'SH', t: 'Symbionts per unit of host', u: 'S/H', yl: 'S/H', y: 'SH', d: 3, yMin: 0, hl: () => [{ y: M.BLEACHED_SH, label: 'bleached below this line', color: COL.ros }],
+      tip: 'Symbiont biomass divided by host biomass (S/H), both counted as carbon. The symbionts give the coral its colour, so a low ratio means a pale coral. Below 0.05 the model coral counts as bleached.' },
+    { k: 'PS', t: 'Photosystems intact', u: '%', yl: '% intact', y: 'intactPct', d: 0, yMin: 0, yMax: 100,
+      tip: 'The share of the symbionts\' light-harvesting machinery that still works. This is the model\'s heat-damage factor. It is below 100% even at normal temperatures because the published damage curve is gradual: about 83% at 27 °C.' },
+    { k: 'ROS', t: 'Reactive oxygen', u: '(1 = none)', yl: 'relative level', y: 'ros', d: 2, yMin: 1,
+      tip: 'Reactive oxygen made from light the symbionts absorbed but could neither use nor shed as heat. 1 means none. A settled coral at light 30 sits near 1.3. The higher it goes, the faster the host expels symbionts.' },
+    { k: 'GR', t: 'Host net growth', u: '% per day', yl: '% per day', y: 'grPct', d: 2, hl: () => [{ y: 0, label: 'shrinking below this line' }],
+      tip: 'Growth of the coral animal\'s tissue minus its upkeep. Below zero the host is using up its own tissue to stay alive.' },
+    { k: 'DHW', t: 'Heat dose', u: '°C-weeks', yl: '°C-weeks', y: 'dhw', d: 1, yMin: 0, hl: () => [{ y: 4, label: '4: bleaching expected on real reefs', left: true }, { y: 8, label: '8: severe' }],
+      tip: 'Degree heating weeks (DHW), the measure reef managers use to forecast bleaching: how far the water is above the usual summer maximum, added up over the past 12 weeks. Only days at least 1 °C above it count.' },
+    { k: 'LOSS', t: 'Host tissue lost', u: '%', yl: '% lost', y: 'lossPct', d: 0, yMin: 0, yMax: 100,
+      tip: 'How far the host\'s tissue has fallen below the most it has had so far in this run. The model has no death, only shrinking; this app calls the host collapsed at 95%.' },
+    { k: 'CP', t: 'Photosynthesis', u: 'per day', yl: 'mol C per mol C per day', y: 'jCP', d: 2, yMin: 0, tip: 'Carbon fixed by the symbionts each day, per unit of their own carbon.' },
+    { k: 'CH', t: 'Sugars passed to the host', u: '% of normal', yl: '% of normal', y: 'chPct', d: 0, yMin: 0, tip: 'Surplus sugar the symbionts hand to the host, compared with a settled coral at 28 °C in default conditions.' },
+    { k: 'TOL', t: 'Tolerant share of symbionts', u: '%', yl: '% of symbionts', y: 'tolPct', d: 0, yMin: 0, yMax: 100, two: true, tip: 'How much of the symbiont community is the heat-tolerant type. A rise during a heatwave is called shuffling.' }
+  ];
+  function buildPlots() {
+    const host = $('#plots'); host.innerHTML = ''; plotMaps = {};
+    PLOTS.filter(p => st.show.includes(p.k) && (!p.two || st.mode === 2)).forEach(p => {
+      const cv = h('canvas', { 'data-k': p.k, role: 'img', 'aria-label': p.t + ' through the run. Use Download data for the numbers.' }), val = h('span', { id: 'pv-' + p.k });
+      host.append(h('div', { class: 'card plot' }, h('h4', {}, h('span', { class: 'pt' }, p.t, info(p.tip, p.t)), val), cv));
+      const move = e => { const m = plotMaps[p.k]; if (!m || !sim) return; const r = cv.getBoundingClientRect(); setIdx(Math.round(m.xInv(e.clientX - r.left)), true); };
+      cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) move(e); }); cv.addEventListener('pointerdown', move);
+    });
+    const chips = $('#chips'); chips.innerHTML = ''; chips.append(h('span', {}, 'Show'));
+    PLOTS.filter(p => !p.two || st.mode === 2).forEach(p => chips.append(h('button', { 'aria-pressed': st.show.includes(p.k), onclick: () => { st.show = st.show.includes(p.k) ? st.show.filter(k => k !== p.k) : st.show.concat(p.k); buildPlots(); render(); saveHash(); } }, p.t)));
+    shadeKey();
+  }
+  // one line under the plot buttons saying what the shading and dashed lines mean
+  function shadeKey() {
+    const k = $('#shadeKey'); if (!k || !sim) return; k.innerHTML = '';
+    k.append(h('span', { class: 'key' }, h('i', { style: 'background:rgba(227,73,72,.22)' }), 'water 1 °C or more above the usual summer maximum'));
+    if (st.iv) k.append(h('span', { class: 'key' }, h('i', { style: 'background:rgba(42,120,214,.25)' }), 'days you stepped in'));
+    if (pins.length) { k.append(h('span', { class: 'key' }, h('i', { style: 'background:' + COL.s[0] }), 'this run'));
+      pins.forEach((p, i) => k.append(h('span', { class: 'key' }, h('i', { style: `background:none;border-top:3px dashed ${p.color};height:0;width:18px;border-radius:0;vertical-align:3px` }), p.name, info(p.desc, p.name),
+        h('button', { class: 'x', 'aria-label': 'Remove ' + p.name, onclick: () => { pins.splice(i, 1); render(); shadeKey(); } }, '×')))); }
+  }
+  function render() {
+    if (!sim) return; const day = sim.t[idx];
+    PLOTS.forEach(p => { const cv = $(`#plots canvas[data-k=${p.k}]`); if (!cv) return;
+      const series = pins.map(q => ({ x: q.sim.t, y: q.sim[p.y], color: q.color, w: 1.6, dash: [6, 4], noDot: true })).concat([{ x: sim.t, y: sim[p.y], color: COL.s[0], w: 2.2 }]);
+      const xMax = Math.max(sim.t[sim.t.length - 1], ...pins.map(q => q.sim.t[q.sim.t.length - 1]));
+      plotMaps[p.k] = drawPlot(cv, { series, xMin: 0, xMax, yMin: p.yMin, yMax: p.yMax, hlines: p.hl ? p.hl() : [], bands: sim.bands, cursor: day, xLabel: 'day', yLabel: p.yl });
+      $('#pv-' + p.k).textContent = fmt(sim[p.y][idx], p.d) + ' ' + p.u; });
+    const stt = sim.state[idx], S = STATE[stt]; $('#pill').textContent = S.t; $('#pill').style.background = S.c;
+    $('#dayLab').textContent = 'day ' + Math.round(day); $('#fluxDay').textContent = 'day ' + Math.round(day) + ', ' + fmt(sim.T[idx], 1) + ' °C';
+    const g = sim.netH[idx], R = [[fmt(sim.T[idx], 1) + ' °C', 'water temperature'],
+      [fmt(100 * sim.rel[idx], 0) + '%', 'symbionts, relative to day 0', 'Symbionts per unit of host, as a percentage of the value on day 0 of this run. The coral in the tank pales as this falls.'],
+      [fmt(sim.intactPct[idx], 0) + '%', 'photosystems intact (Fv/Fm near ' + fmt(0.65 * sim.intact[idx], 2) + ')', 'The share of the symbionts\' light-harvesting machinery that works. It is about 83% in a settled coral at 27 °C, because the published damage curve is gradual. Fv/Fm is what a fluorometer would read; the figure here is only indicative (0.65 times the intact share), not something the model calculates.'],
+      [(g >= 0 ? '+' : '−') + fmt(100 * Math.abs(g), 1) + '%', 'host growth per day']];
+    if (st.mode === 2) R.push([fmt(sim.tolPct[idx], 0) + '%', 'of symbionts are the tolerant type']);
+    if (sim.loss[idx] > 0.02) R.push([fmt(sim.lossPct[idx], 0) + '%', 'of host tissue lost', 'How far the host\'s tissue has fallen below its highest level so far. Dead-looking grey branches in the tank show the same thing.']);
+    const reads = $('#reads'); reads.innerHTML = ''; R.forEach(r => reads.append(h('div', {}, h('b', {}, r[0]), h('span', {}, r[1], r[2] ? info(r[2], r[1]) : null))));
+    if (flux) flux.update(auxAt(sim, idx));
+  }
+  function setIdx(i, fromUser) { if (!sim) return; idx = clamp(i, 0, sim.t.length - 1); fidx = idx; if (fromUser && playing) togglePlay(false); $('#scrub').value = idx; render(); }
+  function drawRibbon() {
+    const cv = $('#ribbon'), W = cv.clientWidth, dpr = Math.min(devicePixelRatio || 1, 2); if (!W) return; cv.width = W * dpr; cv.height = 12 * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr);
+    const n = sim.state.length; sim.state.forEach((s, i) => { c.fillStyle = STATE[s].c; c.fillRect(i / n * W, 0, W / n + 1, 12); });
+    const seen = Object.keys(STATE).filter(k => sim.state.includes(k));
+    $('#stateLegend').innerHTML = seen.map(k => `<span><i style="background:${STATE[k].c}"></i>${STATE[k].t}</span>`).join('');
+  }
+  function renderOutcome() {
+    const m = sim.summary, minRel = Math.min(...sim.rel);
+    let txt = `<b>${m.outcome}.</b> Peak ${fmt(m.peakT, 1)} °C, heat dose ${fmt(m.maxDHW, 1)} °C-weeks. `;
+    txt += minRel < 0.97 ? `Symbionts fell to ${fmt(100 * minRel, 0)}% of their day-0 level` : 'Symbiont levels held';
+    txt += m.maxLoss > 0.03 ? `, and the host lost up to ${fmt(100 * m.maxLoss, 0)}% of its tissue.` : ', and the host kept growing.';
+    if (!m.everBleached && m.maxLoss > 0.2) txt += ' The host starved without the coral turning white: a smaller host needs fewer symbionts, so the ratio barely moved.';
+    $('#outcome').innerHTML = txt;
+  }
+
+  /* ---------- temperature editor ---------- */
+  const E = { mL: 34, mR: 16, mT: 8, mB: 20, y0: TMIN, y1: TMAX };
+  let ed, ec;
+  const eW = () => ed.clientWidth, eH = () => ed.clientHeight;
+  const ex = d => E.mL + d / st.days * (eW() - E.mL - E.mR), ey = T => E.mT + (1 - (T - E.y0) / (E.y1 - E.y0)) * (eH() - E.mT - E.mB);
+  const exInv = px => clamp((px - E.mL) / (eW() - E.mL - E.mR) * st.days, 0, st.days), eyInv = py => clamp(E.y1 - (py - E.mT) / (eH() - E.mT - E.mB) * (E.y1 - E.y0), E.y0, E.y1);
+  const nodeT = n => clamp(baseT(n.d) + n.a, TMIN, TMAX);
+  function drawEditor() {
+    const dpr = Math.min(devicePixelRatio || 1, 2), W = eW(), H = eH(); if (!W) return; ed.width = W * dpr; ed.height = H * dpr; const c = ec; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const font = css('--sans') || 'sans-serif'; c.font = '10.5px ' + font; c.textBaseline = 'middle';
+    for (let T = 20; T <= 36; T += 4) { const y = Math.round(ey(T)) + .5; c.strokeStyle = COL.grid; c.beginPath(); c.moveTo(E.mL, y); c.lineTo(W - E.mR, y); c.stroke(); c.fillStyle = COL.muted; c.textAlign = 'right'; c.fillText(T + '°', E.mL - 4, y); }
+    c.textBaseline = 'top'; c.textAlign = 'center'; niceTicks(0, st.days, 5).forEach(d => c.fillText(d, ex(d), H - E.mB + 4));
+    if (st.iv) { const [a, b] = ivSpan(); c.fillStyle = 'rgba(42,120,214,.12)'; c.fillRect(ex(Math.min(a, st.days)), E.mT, ex(Math.min(b, st.days)) - ex(Math.min(a, st.days)), H - E.mT - E.mB); }
+    const yth = Math.round(ey(st.mmm + 1)) + .5; c.strokeStyle = COL.ros; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(E.mL, yth); c.lineTo(W - E.mR, yth); c.stroke(); c.setLineDash([]);
+    c.strokeStyle = '#A9BDBF'; c.lineWidth = 1.2; c.beginPath(); for (let px = E.mL; px <= W - E.mR; px += 2) { const y = ey(clamp(baseT(exInv(px)), TMIN, TMAX)); px === E.mL ? c.moveTo(px, y) : c.lineTo(px, y); } c.stroke();
+    c.strokeStyle = COL.ink; c.lineWidth = 2.2; c.lineJoin = 'round'; c.beginPath(); for (let px = E.mL; px <= W - E.mR; px += 1) { const y = ey(Tf(exInv(px))); px === E.mL ? c.moveTo(px, y) : c.lineTo(px, y); } c.stroke();
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,255,255,.9)'; c.strokeText('summer maximum + 1 °C', W - E.mR - 2, yth - 2); c.fillStyle = '#B23A32'; c.fillText('summer maximum + 1 °C', W - E.mR - 2, yth - 2);
+    st.nodes.forEach((n, i) => { const x = ex(n.d), y = ey(nodeT(n)); c.beginPath(); c.arc(x, y, i === sel ? 7 : 5.5, 0, 7); c.fillStyle = i === sel ? COL.s[1] : COL.ink; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke(); });
+    if (sim) { const x = Math.round(ex(sim.t[idx])) + .5; c.strokeStyle = 'rgba(16,50,60,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, E.mT); c.lineTo(x, H - E.mB); c.stroke(); }
+    $('#ptInfo').textContent = sel >= 0 && st.nodes[sel] ? `Point ${sel + 1} of ${st.nodes.length}: day ${Math.round(st.nodes[sel].d)}, ${fmt(nodeT(st.nodes[sel]), 1)} °C.` : 'Drag a point, or double-click the line to add one. The grey line is the background temperature.';
+  }
+  function hit(px, py, rad) { let best = -1, bd = rad * rad; st.nodes.forEach((n, i) => { const dx = px - ex(n.d), dy = py - ey(nodeT(n)), d2 = dx * dx + dy * dy; if (d2 <= bd) { bd = d2; best = i; } }); return best; }
+  function addPoint(d) { if (st.nodes.length >= 16) return; if (d == null) { let g = 0, at = st.days / 2; for (let i = 1; i < st.nodes.length; i++) { const w = st.nodes[i].d - st.nodes[i - 1].d; if (w > g) { g = w; at = (st.nodes[i].d + st.nodes[i - 1].d) / 2; } }
+      const last = st.nodes[st.nodes.length - 1]; if (st.days - last.d > g) at = (st.days + last.d) / 2; d = at; }
+    d = Math.round(d); if (st.nodes.some(n => Math.abs(n.d - d) < 1)) return; st.nodes.push({ d, a: anom(d) }); st.nodes.sort((a, b) => a.d - b.d); sel = st.nodes.findIndex(n => n.d === d); st.preset = ''; }
+  function removePoint(k) { if (st.nodes.length > 2 && k > 0) { st.nodes.splice(k, 1); sel = -1; st.preset = ''; return true; } return false; }
+  const setNodeT = (n, T) => { n.a = Math.round((clamp(T, TMIN, TMAX) - baseT(n.d)) * 10) / 10; };
+  const moveNode = (k, d) => { if (k <= 0) return; const lo = st.nodes[k - 1].d + 1, hi = k === st.nodes.length - 1 ? st.days : st.nodes[k + 1].d - 1, n = st.nodes[k], T = nodeT(n); n.d = Math.round(clamp(d, lo, hi)); setNodeT(n, T); };
+  const edited = () => { st.preset = ''; syncPresets(); touch(); drawEditor(); };
+  function editorEvents() {
+    const pos = e => { const r = ed.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    ed.addEventListener('pointerdown', e => { const [x, y] = pos(e); drag = hit(x, y, e.pointerType === 'mouse' ? 11 : 22); sel = drag; if (drag >= 0) { try { ed.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ } } drawEditor(); });
+    ed.addEventListener('pointermove', e => { if (drag < 0) return; const [x, y] = pos(e), n = st.nodes[drag]; if (drag > 0) moveNode(drag, exInv(x)); setNodeT(n, eyInv(y)); edited(); });
+    const up = () => { drag = -1; }; ed.addEventListener('pointerup', up); ed.addEventListener('pointercancel', up);
+    ed.addEventListener('dblclick', e => { const [x, y] = pos(e), k = hit(x, y, 11); if (k > 0) removePoint(k); else if (k < 0) addPoint(exInv(x)); edited(); });
+    // keyboard: left/right choose a point, up/down change its temperature, Shift+left/right move it in time
+    ed.addEventListener('keydown', e => { const k = e.key, n = st.nodes.length; let used = true;
+      if (k === 'ArrowLeft' || k === 'ArrowRight') { const s = k === 'ArrowRight' ? 1 : -1; if (e.shiftKey && sel > 0) { moveNode(sel, st.nodes[sel].d + s * Math.max(1, Math.round(st.days / 100))); edited(); } else { sel = clamp((sel < 0 ? (s > 0 ? -1 : n) : sel) + s, 0, n - 1); drawEditor(); } }
+      else if ((k === 'ArrowUp' || k === 'ArrowDown') && sel >= 0) { setNodeT(st.nodes[sel], nodeT(st.nodes[sel]) + (k === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 0.1 : 0.5)); edited(); }
+      else if ((k === 'Delete' || k === 'Backspace') && sel > 0) { removePoint(sel); edited(); }
+      else if (k === '+' || k === 'Insert') { addPoint(); edited(); } else used = false;
+      if (used) e.preventDefault(); });
+    $('#addPt').onclick = () => { addPoint(); edited(); };
+    $('#delPt').onclick = () => { if (removePoint(sel > 0 ? sel : st.nodes.length - 1)) edited(); };
+  }
+
+  /* ---------- controls ---------- */
+  const RNG = { flatT: v => fmt(v, 1) + ' °C', seaMin: v => fmt(v, 1) + ' °C', seaMax: v => fmt(v, 1) + ' °C', L: v => v + ' mol photons m⁻² d⁻¹', Nx: v => fmt(v, 1) + '× normal', Xx: v => fmt(v, 1) + '× normal',
+    shade: v => v + '% less light', feed: v => fmt(v, 1) + '×', din: v => fmt(100 * v, 0) + '%', share: v => v + '%', dmu: v => '+' + fmt(v, 1) + ' °C', rep: v => v + ' days', mmm: v => fmt(v, 1) + ' °C' };
+  const TIPS = {
+    mmm: 'The long-term average temperature of the warmest month at this reef. Heat stress is counted from 1 °C above it. It changes the heat dose and the shading only; the model coral itself does not adapt to it.',
+    L: 'How much light reaches the coral each day. 30 is the model\'s default and stands for a well-lit shallow reef; lower values stand for deeper or cloudier water.',
+    Nx: 'Dissolved inorganic nitrogen in the water, such as nitrate and ammonium. Normal here is 0.2 micromoles per litre. More is what nutrient run-off looks like.',
+    Xx: 'Plankton the coral animal can catch and eat. Normal here is 0.2 micromoles of carbon per litre.',
+    iv: 'Change the light, food or nitrogen for part of the run, to test an intervention such as shading a reef during a heatwave.',
+    share: 'How much of the symbiont community is the tolerant type on day 0.',
+    dmu: 'Shifts the temperature at which the tolerant type\'s photosynthesis is damaged. This is an addition of this app: in the published models both types are damaged at the same temperature.',
+    pset: 'The paper\'s figures match the values in the authors\' computer code. The paper\'s Table 3 prints slightly different values, which do not reproduce its figures.',
+    lam: 'The published code lets photosynthesis and symbiont growth catch up with conditions over about a day. Making them respond almost instantly moves the tipping point about half a degree cooler. The published setting is the default so that results match the paper.',
+    mem: 'In the published model, heat damage to photosynthesis appears and disappears instantly with temperature. With this on, damage builds over hours to days and is repaired over the time you set.',
+    rep: 'How long repair takes once the water has cooled. Not known from data; 21 days is a judgement.',
+    shade: 'Cuts the light during the days you chose.', feed: 'Multiplies the food supply during the days you chose.', din: 'Reduces dissolved nitrogen during the days you chose.'
+  };
+  const seg = (id, key, cast) => { $$('#' + id + ' button').forEach(b => b.onclick = () => { st[key] = cast(b.dataset.v); if (key === 'base') st.preset = ''; if (key === 'mode' && st.mode === 2 && !st.show.includes('TOL')) st.show.push('TOL'); syncUI(); if (key === 'mode') buildPlots(); touch(); }); };
+  function syncPresets() { $$('#presets button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === st.preset)); }
+  function syncUI() {
+    Object.keys(RNG).forEach(k => { $('#' + k).value = st[k]; $('#' + k + 'v').textContent = RNG[k](st[k]); });
+    ['days', 'iv0', 'iv1'].forEach(k => $('#' + k).value = st[k]); $('#iv').checked = st.iv; $('#mem').checked = st.mem; $('#pset').value = st.set; $('#lam').value = st.lam;
+    $$('#baseSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === st.base)); $$('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === st.mode));
+    $('#flatCtl').hidden = st.base !== 'flat'; $('#seaCtl').hidden = st.base !== 'seasonal'; $('#ivCtl').hidden = !st.iv; $('#twoCtl').hidden = st.mode !== 2; $('#memCtl').hidden = !st.mem; syncPresets();
+  }
+  function describe() { const b = [`peak ${fmt(sim.summary.peakT, 1)} °C over ${st.days} days`, `light ${st.L}`, `nitrogen ${fmt(st.Nx, 1)}×`, `food ${fmt(st.Xx, 1)}×`];
+    if (st.iv) b.push('with a step-in'); b.push(st.mode === 2 ? 'two symbiont types' : 'one symbiont type'); if (st.mem) b.push('damage takes time'); if (st.set === 'paper') b.push('Table 3 parameters'); if (st.lam > 1) b.push('fast variables near-instant');
+    return b.join(', ') + '. Result: ' + sim.summary.outcome.toLowerCase() + '.'; }
+  function controls() {
+    const pr = $('#presets'); Object.keys(PRE).forEach(k => pr.append(h('button', { 'data-k': k, onclick: () => { applyPreset(k); idx = 0; syncUI(); touch(); } }, PRE[k].n)));
+    Object.keys(TIPS).forEach(k => { const lab = $(`label[for=${k}]`) || ($('#' + k) && $('#' + k).closest('label')); if (!lab) return; const b = info(TIPS[k], lab.textContent.trim()), out = $('output', lab); out ? lab.insertBefore(b, out) : lab.append(b); if (out) { const w = h('span', {}); lab.insertBefore(w, lab.firstChild); while (w.nextSibling && w.nextSibling !== out) w.append(w.nextSibling); } });
+    Object.keys(RNG).forEach(k => $('#' + k).addEventListener('input', e => { st[k] = +e.target.value; if (k === 'seaMin' && st.seaMax < st.seaMin + 1) st.seaMax = st.seaMin + 1; if (k === 'seaMax' && st.seaMin > st.seaMax - 1) st.seaMin = st.seaMax - 1;
+      if (['flatT', 'seaMin', 'seaMax'].includes(k)) st.preset = ''; syncUI(); touch(); }));
+    ['days', 'iv0', 'iv1'].forEach(k => $('#' + k).addEventListener('change', e => { st[k] = clamp(Math.round(+e.target.value || LIM[k][0]), LIM[k][0], LIM[k][1]); if (k === 'days') st.preset = ''; syncUI(); touch(); }));
+    $('#iv').onchange = e => { st.iv = e.target.checked; syncUI(); touch(); }; $('#mem').onchange = e => { st.mem = e.target.checked; syncUI(); touch(); };
+    $('#pset').onchange = e => { st.set = e.target.value; touch(); }; $('#lam').onchange = e => { st.lam = +e.target.value; touch(); };
+    seg('baseSeg', 'base', String); seg('modeSeg', 'mode', Number);
+    $('#scrub').addEventListener('input', e => setIdx(+e.target.value, true)); $('#playBtn').onclick = () => togglePlay();
+    $('#pinBtn').onclick = () => { if (!sim) return; const gone = pins.length >= 2 ? pins.shift() : null; const used = pins.map(p => p.name), name = ['Run A', 'Run B', 'Run C', 'Run D'].find(n => !used.includes(n) && (!gone || n !== gone.name)), color = [COL.s[1], COL.s[2]].find(c => !pins.some(p => p.color === c));
+      pins.push({ name, color, sim, desc: describe() }); render(); shadeKey(); flash('#pinBtn', 'Kept as ' + name + (gone ? ', replacing ' + gone.name : '')); };
+    $('#csvBtn').onclick = csv;
+    $('#linkBtn').onclick = () => { saveHash(); const u = location.href; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => flash('#linkBtn', 'Link copied'), () => flash('#linkBtn', 'Copy it from the address bar')); };
+    // "new here" panel
+    const hide = () => { $('#start').hidden = true; try { localStorage.setItem('coralLabStartHidden', '1'); } catch (e) { /* storage unavailable */ } };
+    try { if (localStorage.getItem('coralLabStartHidden')) $('#start').hidden = true; } catch (e) { /* storage unavailable */ }
+    $('#startHide').onclick = hide; $('#tourBtn').onclick = () => APP.go('how');
+    $('#tasksBtn').onclick = () => { const t = $('.tasks'); t.open = true; t.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' }); };
+  }
+  function flash(sel2, msg) { const b = $(sel2); if (b.dataset.o) return; b.dataset.o = b.textContent; b.textContent = msg; setTimeout(() => { b.textContent = b.dataset.o; delete b.dataset.o; }, 1800); }
+  function togglePlay(on) { playing = on == null ? !playing : on; if (playing && idx >= sim.t.length - 1) { idx = 0; fidx = 0; } $('#playBtn').textContent = playing ? 'Pause' : 'Play'; }
+  function csv() {
+    const cols = [['day', 't', 1], ['temperature_C', 'T', 3], ['light', 'L', 2], ['S_over_H', 'SH', 5], ['photosystems_intact', 'intact', 4], ['ROS_relative', 'ros', 4], ['symbiont_loss_rate', 'jST', 5], ['expulsion_rate', 'expel', 5],
+      ['photosynthesis_jCP', 'jCP', 4], ['max_photosynthesis_jCPm', 'jCPm', 4], ['excess_light_jeL', 'jeL', 3], ['carbon_to_host', 'cToHost', 5], ['nitrogen_to_symbionts_rhoN', 'rhoN', 6], ['CO2_from_host_jCO2', 'jCO2', 5],
+      ['host_growth_jHG', 'jHG', 5], ['host_net_growth', 'netH', 5], ['host_biomass_relative', 'Hrel', 4], ['host_tissue_lost', 'loss', 4], ['DHW', 'dhw', 2], ['tolerant_fraction', 'fracTol', 4]];
+    let out = '# Coral heat-stress lab. Model: Pfab et al. 2024 (Coral Reefs 43:1627-1645). Rates are per day.\n# settings: ' + JSON.stringify(st) + '\n' + cols.map(c => c[0]).join(',') + ',state\n';
+    for (let i = 0; i < sim.t.length; i++) out += cols.map(c => sim[c[1]][i].toFixed(c[2])).join(',') + ',' + sim.state[i] + '\n';
+    const a = h('a', { href: URL.createObjectURL(new Blob([out], { type: 'text/csv' })), download: 'coral_run.csv' }); document.body.append(a); a.click(); a.remove();
+  }
+  function saveHash() { try { history.replaceState(null, '', '#lab=' + btoa(JSON.stringify(st))); } catch (e) { /* ignore */ } }
+  // settings from a shared link are checked value by value, so a damaged link cannot break the page
+  function loadHash() {
+    const m = location.hash.match(/^#lab=(.+)$/); if (!m) return false;
+    try { const o = JSON.parse(atob(m[1])), num = v => typeof v === 'number' && isFinite(v);
+      if (!Array.isArray(o.nodes)) return false;
+      Object.keys(LIM).forEach(k => { if (num(o[k])) st[k] = clamp(o[k], LIM[k][0], LIM[k][1]); });
+      ['mem', 'iv'].forEach(k => { if (typeof o[k] === 'boolean') st[k] = o[k]; });
+      if (M.SETS[o.set]) st.set = o.set; if (o.lam === 1 || o.lam === 20) st.lam = o.lam; if (o.mode === 1 || o.mode === 2) st.mode = o.mode; if (o.base === 'flat' || o.base === 'seasonal') st.base = o.base;
+      if (st.seaMax < st.seaMin + 1) st.seaMax = st.seaMin + 1;
+      const ok = PLOTS.map(p => p.k); if (Array.isArray(o.show)) { const s = o.show.filter(k => ok.includes(k)); if (s.length) st.show = s; }
+      const nd = o.nodes.filter(n => n && num(n.d) && num(n.a)).slice(0, 16).map(n => ({ d: Math.round(clamp(n.d, 0, st.days)), a: clamp(n.a, -19, 19) })).sort((a, b) => a.d - b.d).filter((n, i, a) => i === 0 || n.d > a[i - 1].d);
+      if (nd.length < 2) return false; nd[0].d = 0; st.nodes = nd; st.preset = PRE[o.preset] ? o.preset : ''; return true;
+    } catch (e) { return false; }
+  }
+
+  /* ---------- guided experiments ---------- */
+  const HW = (peak, d0, len, days) => ({ base: 'flat', flatT: 27, days, nodes: N([[0, 0], [d0, 0], [d0 + 2, peak - 27], [d0 + len, peak - 27], [d0 + len + 2, 0], [days, 0]]), preset: '' });
+  const CLEAN = { L: 30, Nx: 1, Xx: 1, iv: false, mode: 1, mem: false, set: 'code', lam: 1, mmm: 30, dmu: 0 };
+  const TASKS = [
+    ['Where is the tipping point?', 'Hold the tank at a steady temperature for 400 days. Try 31, 32, 32.5 and 33 °C with the background slider. Before each run, predict whether the coral will cope.',
+      { base: 'flat', flatT: 32, days: 400, nodes: N([[0, 0], [400, 0]]), preset: '' },
+      'At 32 °C the coral copes, and actually carries more symbionts than at 27 °C. At 32.5 °C it collapses. Half a degree separates the two outcomes because losing symbionts cuts the sugar supply, which cuts the CO₂ the host can deliver, which cuts photosynthesis further.'],
+    ['Same heat, less light', 'Run the 33 °C heatwave at light 30, then keep the run and repeat at 25 and 15.', Object.assign(HW(33, 50, 60, 200), { L: 30 }),
+      'At light 30 the coral bleaches for about five weeks. At 25 it does not bleach, although the host still loses about half its tissue. At 15 it is barely troubled. Heat damages photosynthesis, but it is unused light that makes the reactive oxygen.'],
+    ['Feed the coral', 'Run the 33 °C heatwave with food at 0, 1 and 3 times normal.', Object.assign(HW(33, 50, 60, 200), { Xx: 1 }),
+      'With no food the host collapses. With three times the food it neither bleaches nor shrinks. Food gives the host carbon that does not depend on its symbionts, and that carbon keeps the CO₂ supply to the symbionts running.'],
+    ['Nutrient pollution', 'Run a milder, 32 °C heatwave with dissolved nitrogen at 1 and then 3 times normal.', Object.assign(HW(32, 50, 60, 200), { Nx: 1 }),
+      'At normal nitrogen the coral does not bleach. At three times normal it bleaches and has not recovered by the end. Extra nitrogen speeds up growth and raises symbiont numbers, so under heat the host runs out of spare carbon for the CO₂ supply sooner.'],
+    ['Does the same heat dose give the same result?', 'Both of these heatwaves add up to about 16 °C-weeks: 34 °C for 28 days, and 32 °C for 56 days. Run the first, keep it, then lengthen and lower the heatwave by dragging the points.', HW(34, 50, 28, 220),
+      'The short, intense heatwave bleaches the coral; the long, mild one does not. In this model intensity matters more than duration at the same dose, because damage rises steeply with temperature.'],
+    ['Shade as first aid', 'Run the 33 °C heatwave, keep it, then tick "Step in during part of the run" and shade the reef by 20% for the hot days.', Object.assign(HW(33, 50, 60, 200), { iv0: 50, iv1: 112, shade: 20, feed: 1, din: 1 }),
+      'A 20% cut in light during the heatwave prevents bleaching altogether, although the host still shrinks while it is hot.'],
+    ['Two heatwaves, two kinds of symbiont', 'Run the two-heatwave treatment with one symbiont type, keep it, then switch to two types under Symbionts. A "Tolerant share" plot appears.', { base: 'flat', flatT: 27, days: 300, nodes: N(PRE.double.nodes), preset: 'double' },
+      'With one type the coral bleaches in both heatwaves. With two types it only just bleaches in the first, while the tolerant type rises from 10% to about a third of the symbionts. After the second heatwave, which it comes through without bleaching, the tolerant share is about three quarters. Try the same at light 15: now the tolerant type dwindles, because in dim light its lower productivity is all cost and no benefit.'],
+    ['Does damage need time?', 'Tick "Damage takes time to build and repair" under Model version and run the heatwave. Compare the photosystems plot with a run that has it switched off.', HW(33, 50, 60, 200),
+      'With the option off, photosystem damage follows temperature instantly, in both directions. With it on, damage builds over about a week and takes more than a month to repair once the water cools, which is closer to what fluorometers record on real corals. The coral still bleaches, a little less deeply (symbionts fall to about a third of their starting level, not a quarter), because the damage sets in more gradually.']
+  ];
+  function buildTasks() { const host = $('#tasks'); TASKS.forEach(([t, q, set, find]) => host.append(h('div', { class: 'task' }, h('div', {}, h('b', {}, t), h('p', {}, q)),
+    h('button', { class: 'btn', onclick: () => { Object.assign(st, CLEAN, JSON.parse(JSON.stringify(set))); idx = 0; sel = -1; syncUI(); buildPlots(); touch(); scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); } }, 'Set it up'),
+    h('details', {}, h('summary', {}, 'What you should find'), h('p', {}, find))))); }
+
+  /* ---------- animation loop ---------- */
+  let last = 0;
+  function loop(now) {
+    const dt = Math.min((now - last) / 1000 || 0, 0.1); last = now;
+    if (active && sim) {
+      if (dirty) runNow();
+      if (playing) { fidx += sim.t.length / 11 * dt; if (fidx >= sim.t.length - 1) { fidx = sim.t.length - 1; togglePlay(false); } const ni = Math.floor(fidx); if (ni !== idx) { idx = ni; $('#scrub').value = idx; render(); drawEditor(); } }
+      tank.draw(now / 1000, { T: sim.T[idx], rel: sim.rel[idx], loss: sim.loss[idx], tol: st.mode === 2 ? sim.fracTol[idx] : 0 }); flux.tick(dt);
+    }
+    requestAnimationFrame(loop);
+  }
+  function init() {
+    ed = $('#tedit'); ec = ed.getContext('2d'); tank = makeTank($('#tank'), $('#mic')); flux = makeFlux($('#flux'));
+    if (!loadHash()) applyPreset('heatwave');
+    controls(); editorEvents(); buildTasks(); syncUI(); buildPlots(); tank.build(); runNow();
+    addEventListener('resize', () => { tank.build(); drawEditor(); drawRibbon(); render(); });
+    requestAnimationFrame(loop);
+  }
+  /* load settings from the explainer's "try it in the lab" buttons */
+  function load(o) { const c = JSON.parse(JSON.stringify(o)), key = c.presetKey; delete c.presetKey; Object.assign(st, CLEAN, c); if (key) applyPreset(key); idx = 0; sel = -1; syncUI(); buildPlots(); touch(); }
+  return { init, load, HW, N, setActive: v => { active = v; if (v) { dirty = true; requestAnimationFrame(() => { tank.build(); buildPlots(); }); } } };
+})();
+
+/* ============================== the explainer ============================== */
+const HOW = (() => {
+  const P = () => M.params('code'), ENV = (L, n, x) => ({ L: L == null ? 30 : L, N: 2e-7 * (n == null ? 1 : n), X: 2e-7 * (x == null ? 1 : x) });
+  let cur = 0, fig = null, active = false, last = 0;
+  const live = A => ({ jCP: A.jCP, jCPm: A.jCPm, jL: A.jL, jeL: A.jeL, jNPQ: A.jNPQ, cROS: 1 + A.cROS1, jST: A.jST, jSG: A.jSG, jHG: A.jHG, jHT: A.jHT, rhoC: A.rhoC, rhoN: A.rhoN, jCO2: A.jCO2, jX: A.jX, jN: A.jN, alpha: A.alpha, beta: A.beta, jHC: A.jHC, jNH: A.jNH, jeC: A.jeC });
+  const canvas = (el, ht) => { const c = h('canvas', { style: `height:${ht}px` }); el.append(c); return c; };
+  const cap = (el, txt) => { const c = h('p', { class: 'cap', html: txt }); el.append(c); return c; };
+  function range(host, label, min, max, step, val, f, cb, ev) {
+    const out = h('output', {}, f(val)), inp = h('input', { type: 'range', min, max, step, value: val });
+    inp.addEventListener('input', () => { out.textContent = f(+inp.value); if (ev !== 'change') cb(+inp.value); });
+    if (ev === 'change') inp.addEventListener('change', () => cb(+inp.value));
+    host.append(h('div', { class: 'row' }, h('label', {}, label, out), inp)); return inp;
+  }
+  const ctl = el => { const c = h('div', { class: 'ctl' }); el.append(c); return c; };
+  const key = (el, items) => el.append(h('p', { class: 'cap', html: items.map(([c, t, dash]) => `<span class="key"><i style="${dash ? `background:none;border-top:3px dashed ${c};height:0;width:18px;border-radius:0;vertical-align:3px` : `background:${c}`}"></i>${t}</span>`).join(' ') }));
+  const later = (el, fn) => { const n = cap(el, 'Calculating…'); setTimeout(() => { fn(); n.remove(); }, 30); };
+  const hat = (Tb, Tp, d0, len) => t => (t >= d0 && t < d0 + len) ? Tp : Tb;
+  // sweep steady states over temperature, carrying the state along (dir = +1 warming, -1 cooling)
+  function sweep(env, T0, T1, stepT, y0, days) { const out = []; let y = y0; const n = Math.round(Math.abs(T1 - T0) / stepT);
+    for (let i = 0; i <= n; i++) { const T = T0 + Math.sign(T1 - T0) * i * stepT; if (y) y.S = y.S.map(v => Math.max(v, 1e-4)); /* a few symbionts always remain to reseed */ const a = M.steady(T, env, null, P(), y ? { y0: y, days: days || 450 } : { days: 900 }); y = a.y; out.push(a); } return out; }
+
+  const CH = [
+  { t: 'A partnership with a budget',
+    lead: 'A reef coral is an animal with millions of single-celled algae living inside its tissue. The model is a budget for what the two exchange.',
+    prose: `<p>The algae, called symbionts, photosynthesise and hand most of the sugar they make to the animal. The animal hands back nitrogen and CO₂, which the algae are short of, and can also catch plankton for itself.</p>
+      <p>The model keeps track of just two stocks: how much host tissue there is, and how much symbiont. Everything else in the diagram is a flow, recalculated continually from the state of those two stocks and the water around them.</p>
+      <p>A coral's colour comes from its symbionts. When the symbiont stock collapses relative to the host, the white skeleton shows through the tissue. That is bleaching.</p>`,
+    take: 'Two stocks, many flows. Bleaching is the symbiont stock collapsing relative to the host.',
+    maths: () => `${eq(`d${s.H}/dt = ${s.H} (${s.jHG} − ${s.jHT})`, 'host: growth minus upkeep')}${eq(`d${s.S}/dt = ${s.S} (${s.jSG} − ${s.jST})`, 'symbionts: growth minus loss')}
+      <p>Every rate is per unit of biomass, per day. The quantity to watch is the ratio S/H; the paper calls a coral bleached when S/H falls below 0.05. There is no limit on space in the model, so a healthy coral simply keeps growing. What matters is the ratio and whether host growth is positive. Hover over or tap any symbol for its meaning.</p>`,
+    fig(el) { const d = h('div'); el.append(d); const f = makeFlux(d), A = M.steady(28, null, null, P(), { days: 600 }); f.update(A); LIVE = live(A);
+      cap(el, 'A healthy coral at 28 °C. The width of each arrow shows the size of the flow; percentages compare it with this healthy state.'); return { tick: dt => f.tick(dt) }; } },
+
+  { t: 'Growth needs two ingredients',
+    lead: 'New tissue needs carbon and nitrogen in fixed proportions. Whichever is scarcer sets the pace.',
+    prose: `<p>If you have plenty of flour but only one egg, extra flour does not give you more cakes. Living tissue is the same: when nitrogen is short, extra sugar cannot be turned into growth, and it is left over.</p>
+      <p>The model uses a smooth version of this rule, called a synthesizing unit. Its output stays close to the scarcer ingredient and can never exceed a maximum rate. Move the sliders: the blue curve is the model's rule, the dashed line is the strict "scarcest ingredient" rule.</p>
+      <p>The same rule is used three times: for host growth (carbon and nitrogen), for symbiont growth (carbon and nitrogen), and for photosynthesis (light and CO₂).</p>`,
+    take: 'Keep asking which ingredient is running short. The answer changes during a heatwave, and that change is the heart of bleaching.',
+    maths: () => `${eq(`${s.SU}(${s.m}; A, B) = ${fr(`A B (A + B) ${s.m}`, `B² ${s.m} + A² (B + ${s.m}) + A B (B + ${s.m})`)}`)}
+      ${eq(`${s.jHG} = ${s.SU}(${s.jHGm}; ${s.yC} ${s.jHC}, ${s.jNH} / ${s.nNH})`, 'host growth')}${eq(`${s.jSG} = ${s.SU}(${s.jSGm}; ${s.yC} ${s.jCP}, (${s.rhoN} H/S + ${s.rNS}) / ${s.nNS})`, 'symbiont growth')}
+      ${eq(`${s.jCP} = ${s.SU}(${s.jCPm}; ${s.yCL} ${s.jL}, (${s.jCO2} + ${s.rCH}) H/S + ${s.rCS}) / ${s.cROS}`, 'photosynthesis')}
+      <p>This is Kooijman's synthesizing unit for two complementary substrates, the standard building block of dynamic energy budget models.</p>`,
+    fig(el) { const cv = canvas(el, 250), c = ctl(el), out = cap(el, ''); let A = 0.8, B = 0.5;
+      const draw = () => { const xs = [], y1 = [], y2 = []; for (let a = 0; a <= 2.001; a += 0.02) { xs.push(a); y1.push(M.SU2(1, a, B)); y2.push(Math.min(a, B, 1)); }
+        const v = M.SU2(1, A, B); drawPlot(cv, { series: [{ x: xs, y: y2, color: COL.muted, dash: [5, 4], w: 1.6, noDot: true }, { x: xs, y: y1, color: COL.s[0], w: 2.4, noDot: true }], xMin: 0, xMax: 2, yMin: 0, yMax: 1.05, xLabel: 'carbon supplied (1 = the most the tissue could use)', yLabel: 'growth achieved',
+          points: [{ x: A, y: v, color: COL.s[0], r: 6 }], labels: [{ x: 2, y: Math.min(B, 1), text: 'strict minimum', align: 'right', dy: -9 }, { x: 2, y: y1[y1.length - 1], text: "the model's rule", align: 'right', dy: 11, bold: true }] });
+        out.innerHTML = `Carbon ${fmt(A, 2)}, nitrogen ${fmt(B, 2)}: growth is <b>${fmt(v, 2)}</b>. Short of <b>${A < B ? 'carbon' : 'nitrogen'}</b>.`; };
+      range(c, 'Carbon supplied', 0, 2, 0.02, A, v => fmt(v, 2), v => { A = v; draw(); }); range(c, 'Nitrogen supplied', 0.05, 2, 0.05, B, v => fmt(v, 2), v => { B = v; draw(); }); draw(); return { resize: draw }; } },
+
+  { t: 'Each partner passes on its surplus',
+    lead: 'Neither partner gives anything up. Each keeps what it can use and hands over the rest.',
+    prose: `<p>In a healthy coral the symbionts are short of nitrogen, so they make more sugar than they can turn into growth. The surplus goes to the host.</p>
+      <p>The host is usually short of nitrogen too, so it also has carbon to spare. It spends that spare carbon on pumping CO₂ to its symbionts, and passes on whatever nitrogen it cannot use.</p>
+      <p>This makes a loop: sugar feeds the host, the host's spare carbon delivers CO₂, and CO₂ keeps photosynthesis going. Try raising the dissolved nitrogen. Both partners grow faster and the coral carries more symbionts, so the host's CO₂ supply is spread more thinly among them (watch the CO₂ bar under Photosynthesis).</p>`,
+    take: 'The partnership is a loop that sustains itself while it is running. Loops like that are hard to restart once they stall.',
+    maths: () => `${eq(`${s.rhoC} = ${s.jCP} − ${s.jSG} / ${s.yC}`, 'sugar the symbionts cannot use')}${eq(`${s.jHC} = ${s.jX} + ${s.rhoC} S/H`, 'carbon reaching the host')}
+      ${eq(`${s.rhoN} = ${s.jNH} − ${s.nNH} ${s.jHG}`, 'nitrogen the host cannot use')}${eq(`${s.jeC} = ${s.jHC} − ${s.jHG} / ${s.yC}`, 'host carbon left over')}${eq(`${s.jCO2} = ${s.kCO2} ${s.jeC}`, 'spent on delivering CO₂')}
+      ${eq(`${s.jX} = ${s.jXm} ${fr(s.X, `${s.X} + ${s.KX}`)}, &nbsp; ${s.jN} = ${s.jNm} ${fr(s.N, `${s.N} + ${s.KN}`)}, &nbsp; ${s.jNH} = ${s.jN} + ${s.nNX} ${s.jX} + ${s.rNH}`, 'what the host takes from the water')}
+      <p>"Sharing the surplus" is the central assumption of this family of models. The paper notes that real corals may do more, for example the host withholding nitrogen to control its symbionts.</p>`,
+    fig(el) { const d = h('div'); el.append(d); const f = makeFlux(d), c = ctl(el), lims = h('div', { class: 'lims' }); el.append(lims); let L = 30, n = 1, x = 1, y = null;
+      const row = (name, items) => { const mx = Math.max(...items.map(i => i[1])), mn = Math.min(...items.map(i => i[1]));
+        return h('div', { class: 'lim' }, h('span', {}, name), h('div', { class: 'bars' }, items.map(([lab, v]) => h('div', { class: 'b' + (v === mn ? ' short' : '') }, h('span', {}, lab), h('u', {}, h('i', { style: `width:${clamp(100 * v / mx, 2, 100)}%` })), h('em', {}, v === mn ? 'limiting' : ''))))); };
+      const up = () => { const A = M.steady(28, ENV(L, n, x), null, P(), y ? { y0: y, days: 500 } : { days: 800 }); y = A.y; f.update(A); LIVE = live(A); lims.innerHTML = '';
+        lims.append(row('Host growth', [['carbon', A.lim.hC], ['nitrogen', A.lim.hN]]), row('Symbiont growth', [['carbon', A.lim.sC], ['nitrogen', A.lim.sN]]), row('Photosynthesis', [['capacity', A.jCPm], ['light', A.lim.pL], ['CO₂', A.lim.pC]])); };
+      range(c, 'Light', 10, 40, 1, L, v => v, v => { L = v; up(); }); range(c, 'Dissolved nitrogen', 0, 5, 0.1, n, v => fmt(v, 1) + '×', v => { n = v; up(); }); range(c, 'Food', 0, 5, 0.1, x, v => fmt(v, 1) + '×', v => { x = v; up(); }); up();
+      cap(el, 'A settled coral at 28 °C. Bars compare the supplies each process could draw on; the red one is holding it back. Light is in mol photons per square metre per day; nitrogen and food are multiples of normal.'); return { tick: dt => f.tick(dt) }; } },
+
+  { t: 'Too much light is the danger',
+    lead: 'Symbionts absorb light whether or not they can use it. The light they cannot use is what does the harm.',
+    prose: `<p>Absorbed light has three possible fates. Some drives photosynthesis. Some of the rest is shed harmlessly as heat, a safety valve with a fixed capacity. Anything beyond that overflows into making reactive oxygen, a family of chemically aggressive molecules.</p>
+      <p>Reactive oxygen does two things in the model. It slows photosynthesis, and it makes the host expel symbionts.</p>
+      <p>Slide the light up and the overflow grows. Then raise the temperature instead: photosynthesis falters, less light is used, and the overflow grows without any change in the light itself. Heat and light work together.</p>`,
+    take: 'Bleaching is not caused by heat alone. Heat stops the symbionts using light; the unused light makes the reactive oxygen.',
+    maths: () => `${eq(`${s.jL} = ${s.A} ${s.astar} ${s.L}, &nbsp; ${s.A} = 1.26 + 1.39 e<sup>−6.48 S/H</sup>`, 'light absorbed')}${eq(`${s.jeL} = ${s.jL} − ${s.jCP} / ${s.yCL}`, 'not used')}
+      ${eq(`${s.jNPQ} = (1/${s.jeL} + 1/${s.kNPQ})<sup>−1</sup>`, 'shed as heat')}${eq(`${s.cROS} = 1 + max(0, ${s.jeL} − ${s.jNPQ}) / ${s.kROS}`, 'reactive oxygen')}${eq(`${s.jST} = ${s.jST0} (1 + ${s.b} (${s.cROS} − 1))`, 'symbiont loss')}
+      <p>Note the factor ${s.A}: with fewer symbionts there is less self-shading, so each remaining cell absorbs more light. Losing symbionts therefore makes things worse for those that remain. Even a healthy coral runs with some overflow (about 1.3 at 28 °C and light 30).</p>`,
+    fig(el) { const bar = h('div', { style: 'display:flex;height:46px;border-radius:8px;overflow:hidden;margin:6px 0;gap:2px' }), txt = h('div', { class: 'lims' }); el.append(bar, txt); const c = ctl(el); let L = 30, T = 28; const cache = {};
+      const up = () => { const y0 = cache[L] || (cache[L] = M.steady(28, ENV(L), null, P(), { days: 700 }).y), r = M.run({ Tf: () => T, envF: () => ENV(L), days: 3, y0, P: P() }), i = r.t.length - 1;
+        const used = r.jCP[i] / 0.1, tot = r.jL[i], npq = r.jNPQ[i], ov = Math.max(0, r.jeL[i] - npq), pc = v => fmt(100 * v / tot, 0) + '%';
+        bar.innerHTML = `<div style="flex:${used} 0 0;background:${COL.carbon}"></div><div style="flex:${npq} 0 0;background:#9DB3B6"></div><div style="flex:${Math.max(ov, 0.001)} 0 0;background:${COL.ros}"></div>`;
+        txt.innerHTML = `<div><span class="key"><i style="background:${COL.carbon}"></i><b>${pc(used)}</b>&nbsp;used for photosynthesis</span> <span class="key"><i style="background:#9DB3B6"></i><b>${pc(npq)}</b>&nbsp;shed as heat</span> <span class="key"><i style="background:${COL.ros}"></i><b>${pc(ov)}</b>&nbsp;overflow</span></div>
+          <div>Reactive oxygen: <b>×${fmt(1 + r.cROS1[i], 2)}</b>. Symbionts are being lost at <b>${fmt(100 * r.jST[i], 1)}%</b> per day and growing at <b>${fmt(100 * r.jSG[i], 1)}%</b> per day.</div>`;
+        LIVE = { jL: tot, jCP: r.jCP[i], jeL: r.jeL[i], jNPQ: npq, cROS: 1 + r.cROS1[i], jST: r.jST[i], L, kNPQ: 112, kROS: 80 }; };
+      range(c, 'Light', 5, 45, 1, L, v => v, v => { L = v; up(); }); range(c, 'Temperature for the last three days', 26, 36, 0.5, T, v => fmt(v, 1) + ' °C', v => { T = v; up(); }); up();
+      cap(el, 'Where the absorbed light goes, three days after the temperature changes from 28 °C. Light is in mol photons per square metre per day; 30 is a well-lit shallow reef.'); return {}; } },
+
+  { t: 'What heat does',
+    lead: 'Heat enters the model in exactly two places. One speeds everything up. The other breaks photosynthesis.',
+    prose: `<p>Warmth makes all of metabolism run faster: growth, upkeep, feeding and photosynthesis. On its own this is mostly harmless, and a slightly warmer coral actually grows a little faster.</p>
+      <p>Above a threshold, heat also damages the machinery of photosynthesis. The model does not say which part breaks. It simply lowers the maximum photosynthesis rate, following a curve fitted to measurements of photosystem health in heated corals.</p>
+      <p>The two effects multiply. Move the temperature and watch the green curve: photosynthetic capacity creeps up with warming, peaks at about 26 °C, then falls steeply.</p>`,
+    take: 'Only the damage arm causes bleaching. But the speed-up makes it worse, because a faster metabolism demands more carbon just as the supply fails.',
+    maths: () => `${eq(`${s.alpha} = ${s.Q10}<sup>(${s.T} − ${s.T0}) / 10</sup>`, 'metabolic speed-up')}${eq(`${s.sig}(${s.T}) = ${fr('1', `1 + e<sup>${s.gamma} (${s.T} − ${s.mu0})</sup>`)}, &nbsp; ${s.beta} = ${s.sig}(${s.T}) / ${s.sig}(${s.T0})`, 'damage')}
+      ${eq(`${s.jCPm} = ${s.alpha} ${s.beta} ${s.jCPm0}`, 'maximum photosynthesis')}
+      <p>The other six rate constants (maximum host and symbiont growth, both turnover rates, feeding and nitrogen uptake) are multiplied by ${s.alpha} alone. The damage curve was fitted to Fv/Fm data from heated corals, then shifted 4 °C cooler because those corals were unusually heat-hardy or only briefly heated. The paper's figures match ${s.Q10} = 1.67; its Table 3 prints 1.88.</p>`,
+    fig(el) { const cv = canvas(el, 270), c = ctl(el), out = cap(el, ''); let T = 28; const p = P(), xs = [], a = [], b = [], ab = []; for (let t = 18; t <= 38.01; t += 0.2) { xs.push(t); a.push(M.alpha(t, p)); b.push(M.beta(t, 29.7, p)); ab.push(a[a.length - 1] * b[b.length - 1]); }
+      const draw = () => { const va = M.alpha(T, p), vb = M.beta(T, 29.7, p); drawPlot(cv, { series: [{ x: xs, y: a, color: COL.s[1] }, { x: xs, y: b, color: COL.s[0] }, { x: xs, y: ab, color: COL.s[2], w: 3 }], xMin: 18, xMax: 38, yMin: 0, yMax: 2, xLabel: 'temperature (°C)', yLabel: 'relative to 28 °C', cursor: T, hlines: [{ y: 1 }],
+          labels: [{ x: 37.8, y: a[a.length - 1], text: 'speed-up', align: 'right', dy: -10 }, { x: 18.3, y: b[0], text: 'damage factor', dy: -10 }, { x: 18.3, y: 0.62, text: 'capacity for photosynthesis', bold: true }] });
+        out.innerHTML = `At ${fmt(T, 1)} °C metabolism runs at <b>${fmt(100 * va, 0)}%</b> of its 28 °C rate, and photosynthetic capacity is <b>${fmt(100 * va * vb, 0)}%</b>.`; LIVE = { alpha: va, beta: vb, jCPm: 2.8 * va * vb, T, sig: M.sigma(T, 29.7, p) }; };
+      range(c, 'Temperature', 18, 38, 0.5, T, v => fmt(v, 1) + ' °C', v => { T = v; draw(); }); key(el, [[COL.s[1], 'speed-up α'], [COL.s[0], 'damage factor β'], [COL.s[2], 'their product']]); draw(); return { resize: draw }; } },
+
+  { t: 'The bleaching cascade',
+    lead: 'Put the pieces together and one step of heat sets off a chain reaction, with each link feeding the next.',
+    prose: `<p>Press play. The water steps from 28 °C to the temperature you choose on day 10, and the boxes light up as each quantity moves away from normal.</p>
+      <p>First, damage cuts photosynthetic capacity. Less light is used, so more overflows and reactive oxygen rises. The host expels symbionts faster than they can grow.</p>
+      <p>Then the loop from chapter 3 runs in reverse. Fewer symbionts making less sugar means the host has less spare carbon, so it delivers less CO₂, so photosynthesis falls further. Meanwhile the host is running faster in the heat and getting less to eat. Its growth turns negative: it is living off its own tissue.</p>
+      <p>Notice that the symbiont-to-host ratio often rises before it falls. The symbionts keep their sugar when it is scarce, the host shrinks first, and the ratio goes up. The paper points out this is the opposite of bleaching.</p>`,
+    take: 'Bleaching is a feedback, not a simple dose response. That is why the outcome can change so sharply over half a degree.',
+    maths: () => `<p>No new equations here, only the earlier ones acting in sequence:</p>${eq(`${s.T} ↑ &nbsp;⇒&nbsp; ${s.beta} ↓ &nbsp;⇒&nbsp; ${s.jCPm} ↓ &nbsp;⇒&nbsp; ${s.jCP} ↓ &nbsp;⇒&nbsp; ${s.jeL} ↑ &nbsp;⇒&nbsp; ${s.cROS} ↑ &nbsp;⇒&nbsp; ${s.jST} ↑`, 'the direct path')}
+      ${eq(`${s.jCP} ↓ &nbsp;⇒&nbsp; ${s.rhoC} ↓ &nbsp;⇒&nbsp; ${s.jeC} ↓ &nbsp;⇒&nbsp; ${s.jCO2} ↓ &nbsp;⇒&nbsp; ${s.jCP} ↓`, 'the loop that amplifies it')}
+      <p>Photosynthesis and symbiont growth depend on each other within a single instant, so the code treats ${s.jCP} and ${s.jSG} as fast variables that relax toward their targets with a one-day timescale (Pfab et al. 2022). That timescale is a numerical choice, and results shift a little with it: see Model notes.</p>`,
+    fig(el) { const d = h('div'); el.append(d); const f = makeFlux(d), chain = h('div', { class: 'chain' }), bar = h('div', { class: 'bar' }), cv = h('canvas', { style: 'height:120px' }); el.append(chain, cv, bar);
+      let Th = 33.5, r, i = 0, fi = 0, play = false; const btn = h('button', { class: 'btn pri', onclick: () => { play = !play; if (play && i >= r.t.length - 1) { i = 0; fi = 0; } btn.textContent = play ? 'Pause' : 'Play'; } }, 'Play'), scr = h('input', { type: 'range', min: 0, max: 120, value: 0, style: 'flex:1;accent-color:#17788A', 'aria-label': 'Day' }), lab = h('b', {}, '');
+      scr.addEventListener('input', () => { i = +scr.value; fi = i; play = false; btn.textContent = 'Play'; show(); }); bar.append(btn, scr, lab);
+      const B = [['Photosynthetic capacity', q => q.jCPm], ['Light overflow', q => Math.max(0, q.jeL - q.jNPQ)], ['Reactive oxygen', q => 1 + q.cROS1], ['Expulsion', q => q.expel, 'abs'], ['Symbionts per host', q => q.SH], ['Sugars to host', q => q.cToHost], ['CO₂ to symbionts', q => q.jCO2], ['Host growth', q => q.netH, 'gr']];
+      const at = k => { const q = {}; ['jCPm', 'jeL', 'jNPQ', 'cROS1', 'expel', 'SH', 'cToHost', 'jCO2', 'netH', 'jL', 'rhoN', 'jX', 'jN', 'jCP', 'intact', 'jSGm', 'jHGm'].forEach(n => q[n] = r[n][k]); q.lim = r.lim[k]; return q; };
+      const show = () => { const q = at(i), q0 = at(0); f.update(q); chain.innerHTML = ''; B.forEach(([n, fn, mode]) => { const v = fn(q), v0 = fn(q0); let txt, hot;
+          if (mode === 'abs') { txt = fmt(100 * v, 1) + '% a day'; hot = v > 2 * v0 + 0.005; } else if (mode === 'gr') { txt = (v >= 0 ? '+' : '−') + fmt(100 * Math.abs(v), 1) + '% a day'; hot = v < 0; } else { const ch = 100 * (v / v0 - 1); txt = (ch >= 0 ? '+' : '−') + fmt(Math.abs(ch), 0) + '%'; hot = Math.abs(ch) > 10; }
+          chain.append(h('div', { class: hot ? 'hot' : '' }, n, h('b', {}, txt))); });
+        drawPlot(cv, { series: [{ x: r.t, y: r.SH, color: COL.s[0] }], xMin: 0, xMax: 120, yMin: 0, hlines: [{ y: 0.05, label: 'bleached below this line', color: COL.ros }], cursor: r.t[i], bands: [{ x0: 10, x1: 120 }], xLabel: 'day', yLabel: 'symbionts per host (S/H)' });
+        lab.textContent = `day ${i}, ${fmt(r.T[i], 1)} °C`; scr.value = i; };
+      const run = () => { r = M.run({ Tf: t => t < 10 ? 28 : Th, days: 120, P: P() }); i = Math.min(i, 120); show(); };
+      range(ctl(el), 'Heat the water to', 30, 35, 0.5, Th, v => fmt(v, 1) + ' °C', v => { Th = v; run(); }); run();
+      return { tick: dt => { f.tick(dt); if (play) { fi += 120 / 14 * dt; if (fi >= 120) { fi = 120; play = false; btn.textContent = 'Play'; } if (Math.floor(fi) !== i) { i = Math.floor(fi); show(); } } }, resize: show }; },
+    lab: { presetKey: 'heatwave' } },
+
+  { t: 'A tipping point, and a trap',
+    lead: 'Hold the coral at a steady temperature and wait. It settles into one of two states, and getting out of the bad one is harder than getting in.',
+    prose: `<p>The orange line follows a healthy coral as the water is warmed in small steps, waiting more than a year at each. It copes, with more symbionts than before, until it abruptly collapses.</p>
+      <p>The blue line starts from the collapsed coral and cools it step by step. It does not recover at the temperature where it collapsed. The water has to get cooler than that before the loop restarts. In between, the same temperature can go with either state, depending on history.</p>
+      <p>Now lower the food. The gap widens, and at half the normal food or less the collapsed coral cannot recover at any temperature shown. A starved host has no spare carbon to restart the CO₂ supply. Raise the food and the collapse moves to higher temperatures; the host can even keep growing while bleached (filled markers).</p>`,
+    take: 'A bleached coral is not just a healthy coral with the heat turned up. It can stay stuck after the heat has gone, unless something else restarts the carbon supply.',
+    maths: () => `${eq(`${s.jSG} − ${s.jST} = ${s.jHG} − ${s.jHT}`, 'steady S/H: both partners change at the same rate')}
+      <p>Each point is the state after 450 days at constant conditions, started from the previous point, with a trace of symbionts (S/H = 0.0001) always left to reseed. Where the two branches differ the system is bistable, a property inherited from Cunning et al. (2017). The paper also notes that an arbitrarily short heat shock can tip an underfed coral into the collapsed state, and regards that as probably unrealistic.</p>`,
+    fig(el) { const cv = canvas(el, 290), c = ctl(el); let food = 1, up = [], dn = [];
+      const draw = () => { const ser = (a, col, dash) => ({ x: a.map(q => q.T), y: a.map(q => q.SH), color: col, noDot: true, dash }), pts = (a, col, sh, r) => a.map(q => ({ x: q.T, y: q.SH, color: col, hollow: q.netH <= 0, shape: sh, r }));
+        drawPlot(cv, { series: [ser(dn, COL.s[0], [6, 4]), ser(up, COL.s[1])], points: pts(dn, COL.s[0], 'd', 5).concat(pts(up, COL.s[1], 'o', 3.4)), xMin: 26.5, xMax: 35.5, yMin: 0, xLabel: 'temperature held (°C)', yLabel: 'symbionts per host (S/H)', hlines: [{ y: 0.05, label: 'bleached below this line', color: COL.ros }] }); };
+      const calc = () => later(el, () => { const env = ENV(30, 1, food); up = sweep(env, 27, 35, 0.5, null); dn = sweep(env, 35, 27, 0.5, up[up.length - 1].y); draw(); });
+      range(c, 'Food', 0, 3, 0.25, food, v => fmt(v, 2) + '× normal', v => { food = v; calc(); }, 'change'); key(el, [[COL.s[1], 'warming a healthy coral (circles)'], [COL.s[0], 'cooling a collapsed coral (diamonds)', 1]]); cap(el, 'Filled marker: the host is growing. Hollow marker: the host is shrinking.'); calc(); return { resize: draw }; },
+    lab: { base: 'flat', flatT: 32, days: 400, nodes: [{ d: 0, a: 0 }, { d: 400, a: 0 }], preset: '' } },
+
+  { t: 'Light, nutrients and food move the threshold',
+    lead: 'The temperature at which the coral tips over is not a fixed property of the coral. It depends on the water it lives in.',
+    prose: `<p>Each line shows the long-run symbiont level as steady temperature rises, for three levels of one factor. Where a line drops to zero, the coral has collapsed.</p>
+      <p><b>Light:</b> brighter water lowers the threshold by several degrees, because there is more unused light to overflow. In dim water the coral does not bleach, but at high temperature it can starve with its symbionts still in place. The paper suspects the very high symbiont ratios there are an artefact.</p>
+      <p><b>Nitrogen:</b> more dissolved nitrogen lowers the threshold. Growth speeds up and symbiont numbers rise, so under heat the host runs out of spare carbon for CO₂ delivery sooner.</p>
+      <p><b>Food:</b> more plankton raises the threshold, because fed hosts have carbon that does not depend on their symbionts.</p>`,
+    take: 'Shade, clean water and food all buy heat tolerance. That is the logic behind several reef interventions, and behind the concern about nutrient run-off.',
+    maths: () => `${eq(`${s.jL} = ${s.A} ${s.astar} ${s.L}`, 'light sets the photon supply, and so the overflow')}${eq(`${s.jN} = ${s.jNm} ${fr(s.N, `${s.N} + ${s.KN}`)}`, 'nitrogen speeds host growth, shrinking its carbon surplus')}${eq(`${s.jX} = ${s.jXm} ${fr(s.X, `${s.X} + ${s.KX}`)}`, 'food adds carbon and nitrogen to the host')}
+      <p>These correspond to Fig. 6 of the paper. Baselines are light 30 mol photons m⁻² d⁻¹, nitrogen 0.2 µmol/L and prey 0.2 µmol C/L.</p>`,
+    fig(el) { const sg = h('div', { class: 'seg' }), cv = canvas(el, 290), kk = h('div'); el.prepend(sg); el.append(kk); let fac = 'Light', res = [];
+      const LV = { Light: [[20, 'light 20'], [30, 'light 30'], [40, 'light 40']], Nitrogen: [[0.2, '0.2× nitrogen'], [1, 'normal'], [3, '3× nitrogen']], Food: [[0, 'no food'], [1, 'normal'], [3, '3× food']] };
+      const draw = () => drawPlot(cv, { series: res.map((a, i) => ({ x: a.map(q => q.T), y: a.map(q => q.SH), color: COL.s[i], dash: i === 1 ? [] : i === 0 ? [7, 4] : [2, 3], noDot: true })), xMin: 26.5, xMax: 35.5, yMin: 0, xLabel: 'temperature held (°C)', yLabel: 'symbionts per host (S/H)', hlines: [{ y: 0.05, label: 'bleached below this line', color: COL.ros }] });
+      const calc = () => later(el, () => { res = LV[fac].map(([v]) => sweep(fac === 'Light' ? ENV(v) : fac === 'Nitrogen' ? ENV(30, v) : ENV(30, 1, v), 27, 35, 0.5, null)); draw(); kk.innerHTML = ''; key(kk, LV[fac].map(([v, t], i) => [COL.s[i], t, i !== 1])); });
+      Object.keys(LV).forEach(k => sg.append(h('button', { 'aria-pressed': k === fac, onclick: e => { fac = k; $$('button', sg).forEach(b => b.setAttribute('aria-pressed', b === e.target)); calc(); } }, k))); calc(); return { resize: draw }; },
+    lab: { presetKey: 'heatwave', L: 25 } },
+
+  { t: 'Two kinds of symbiont',
+    lead: 'Many corals host more than one type of symbiont. A heatwave can change the mix, and that changes how the coral handles the next one.',
+    prose: `<p>Here the coral starts with 90% of a heat-sensitive type and 10% of a tolerant type. The tolerant type makes less reactive oxygen from the same unused light, so it is expelled more slowly. The price is that it fixes less carbon and grows more slowly.</p>
+      <p>Both types draw on the same CO₂ and nitrogen from the host, so they compete. During the first heatwave the sensitive type is thrown out faster, and the tolerant type takes over part of the space. The second heatwave then does less damage. This is called symbiont shuffling.</p>
+      <p>Now lower the light. In dim water the tolerant type's protection is not needed, its lower productivity is pure cost, and it loses ground instead.</p>`,
+    take: 'Shuffling can harden a coral against repeated heatwaves, at the price of slower growth. Which type wins between heatwaves depends on the light.',
+    maths: () => `${eq(`d${s.S}<sub>i</sub>/dt = ${s.S}<sub>i</sub> (${s.jSG}<sub>,i</sub> − ${s.jST}<sub>,i</sub>)`, 'one equation for each type i')}${eq(`${s.jCP}<sub>,i</sub> = ${s.SU}(${s.jCPm}<sub>,i</sub>; ${s.yCL} ${s.jL}, (${s.jCO2} + ${s.rCH}) H/ΣS + ${s.rCS}<sub>,i</sub>) / ${s.cROS}<sub>,i</sub>`, 'shared CO₂')}${eq(`${s.jHC} = ${s.jX} + Σ ${s.rhoC}<sub>,i</sub> S<sub>i</sub> / H`, 'the host pools the sugar')}
+      <table><tr><th></th><th>sensitive</th><th>tolerant</th></tr><tr><td>${s.kROS}</td><td>80</td><td>250</td></tr><tr><td>${s.jCPm0}</td><td>2.8</td><td>1.0</td></tr><tr><td>maximum growth</td><td>0.25</td><td>0.15</td></tr></table>
+      <p>Traits and sharing rules are those of Brown et al. (2022), who studied competition under light stress. Combining them with the temperature response of Pfab et al. (2024) is done here and has not been published, so treat the result as an illustration. In this combination both types suffer the same photosynthetic damage at a given temperature.</p>`,
+    fig(el) { const c1 = canvas(el, 170), c2 = canvas(el, 150), c = ctl(el); let pk = 33.5, L = 30, r1, r2;
+      const draw = () => { const b = [{ x0: 40, x1: 80 }, { x0: 160, x1: 200 }]; drawPlot(c1, { series: [{ x: r1.t, y: r1.SH, color: COL.s[0], dash: [7, 4] }, { x: r2.t, y: r2.SH, color: COL.s[1] }], xMin: 0, xMax: 300, yMin: 0, bands: b, yLabel: 'S/H', hlines: [{ y: 0.05, label: 'bleached below this line', color: COL.ros }] });
+        drawPlot(c2, { series: [{ x: r2.t, y: r2.fracTol.map(v => 100 * v), color: COL.s[1] }], xMin: 0, xMax: 300, yMin: 0, yMax: 100, bands: b, xLabel: 'day', yLabel: 'tolerant type (%)' }); };
+      const run = () => { const Tf = t => ((t >= 40 && t < 80) || (t >= 160 && t < 200)) ? pk : 27, envF = () => ENV(L); r1 = M.run({ Tf, envF, days: 300, P: P() }); r2 = M.run({ Tf, envF, days: 300, P: P(), syms: [M.SENSITIVE, M.TOLERANT], inits: [0.09, 0.01] }); draw(); };
+      range(c, 'Heatwave temperature', 31, 35, 0.5, pk, v => fmt(v, 1) + ' °C', v => { pk = v; run(); }); range(c, 'Light', 15, 35, 1, L, v => v, v => { L = v; run(); }); key(el, [[COL.s[0], 'one type: symbionts per host', 1], [COL.s[1], 'two types']]); run(); return { resize: draw }; },
+    lab: { presetKey: 'double', mode: 2, show: ['T', 'SH', 'PS', 'ROS', 'GR', 'TOL'] } },
+
+  { t: 'Does damage need time?',
+    lead: 'In the published model, photosynthetic damage follows temperature instantly. This optional extension gives it a memory.',
+    prose: `<p><span class="ext">extension, not in the paper</span></p><p>The paper's damage curve says how much photosynthetic capacity is lost once a coral has settled at a given temperature. Applied instantly, it means an hour at 34 °C does as much damage as a week, and that all damage vanishes the moment the water cools. The authors flag this as a limitation.</p>
+      <p>The extension treats the intact fraction of the machinery as a quantity that is worn down by heat and rebuilt by repair. Damage is faster the hotter it is. Repair has a fixed timescale, which you can set. Left long enough at any temperature, it settles on exactly the published curve.</p>
+      <p>Try a two-day pulse, then a twenty-day one. The top panel is what a fluorometer would record. The bottom panel shows the consequence for symbionts, which is modest for long heatwaves because symbiont loss was already slow.</p>`,
+    take: 'A memory for damage mainly changes the response to short spikes and the pace of recovery. It also makes heat dose, not just peak temperature, matter.',
+    maths: () => `${eq(`d${s.Q}/dt = ${s.kr} [ (1 − ${s.Q}) − e<sup>${s.gamma} (${s.T} − ${s.mu0})</sup> ${s.Q} ]`, 'repair minus heat damage')}${eq(`${s.beta} = ${s.Q} / ${s.sig}(${s.T0})`, 'replaces the instant damage factor')}
+      <p>Setting d${s.Q}/dt = 0 gives ${s.Q} = ${s.sig}(${s.T}), the published curve, so the long-run behaviour of the model is unchanged. The repair rate ${s.kr} is the one new parameter and is not constrained by data here; the default of 21 days is a judgement. With it, damage at 36 °C is roughly 40% complete after 7 hours, in line with the authors' remark that their 7-hour heat assays had not reached full damage.</p>`,
+    fig(el) { const c1 = canvas(el, 170), c2 = canvas(el, 150), c = ctl(el); let Tp = 34, len = 5, rep = 21, a, b;
+      const draw = () => { const bd = [{ x0: 20, x1: 20 + len }]; drawPlot(c1, { series: [{ x: a.t, y: a.intact.map(v => 100 * v), color: COL.s[0], dash: [7, 4] }, { x: b.t, y: b.intact.map(v => 100 * v), color: COL.s[1] }], xMin: 0, xMax: 120, yMin: 0, yMax: 100, bands: bd, yLabel: 'photosystems intact (%)' });
+        drawPlot(c2, { series: [{ x: a.t, y: a.SH, color: COL.s[0], dash: [7, 4] }, { x: b.t, y: b.SH, color: COL.s[1] }], xMin: 0, xMax: 120, yMin: 0, bands: bd, hlines: [{ y: 0.05, label: 'bleached below this line', color: COL.ros }], xLabel: 'day', yLabel: 'S/H' }); };
+      const run = () => { const Tf = hat(27, Tp, 20, len); a = M.run({ Tf, days: 120, P: P() }); b = M.run({ Tf, days: 120, P: M.params('code', { kRep: 1 / rep }), memory: true }); draw(); };
+      range(c, 'Pulse temperature', 31, 36, 0.5, Tp, v => fmt(v, 1) + ' °C', v => { Tp = v; run(); }); range(c, 'Pulse length', 1, 60, 1, len, v => v + ' days', v => { len = v; run(); }); range(c, 'Repair time', 3, 60, 1, rep, v => v + ' days', v => { rep = v; run(); });
+      key(el, [[COL.s[0], 'published: instant', 1], [COL.s[1], 'with damage memory']]); run(); return { resize: draw }; },
+    lab: { presetKey: 'heatwave', mem: true } },
+
+  { t: 'Does heat dose predict bleaching?',
+    lead: 'Reef managers forecast bleaching from accumulated heat alone. We can ask the model coral how well that works.',
+    prose: `<p>The standard measure is degree heating weeks: add up how far the water is above the usual summer maximum, week by week, over three months. On real reefs bleaching is expected from about 4 and severe bleaching from about 8.</p>
+      <p>Each dot is one simulated heatwave, from a week to two months long and from 31 to 35 °C. Its position across shows the heat dose; its height shows how low the symbionts fell. Darker dots are hotter heatwaves.</p>
+      <p>Dose does sort the dots roughly. But at the same dose, short hot events (dark) do more harm than long mild ones (pale), and changing the light shifts the whole pattern while the dose stays exactly the same.</p>
+      <p>This model coral also needs a far larger dose than real corals to bleach. Its symbionts are lost over weeks, and its tolerance is tied to fixed temperatures, not to the local climate. Use the slider to see how much the answer depends on what counts as the usual summer maximum.</p>`,
+    take: 'Heat dose is a useful first guess, not a law. Intensity, light, food and nutrients all change what a given dose does.',
+    maths: () => `${eq(`HotSpot = ${s.T} − ${s.MMM} &nbsp; (counted only when ≥ 1 °C)`)}${eq(`${s.DHW} = ${fr('1', '7')} Σ<sub> last 84 days</sub> HotSpot`, '°C-weeks')}
+      <p>This follows the NOAA Coral Reef Watch definition, applied to the tank's daily temperature. The model's own threshold (${s.mu0} = 29.7 °C) is absolute and does not adapt to the local climate, whereas real corals are broadly adapted to their local summer maximum.</p>`,
+    fig(el) { const sg = h('div', { class: 'seg' }), cv = canvas(el, 300), c = ctl(el); el.prepend(sg); let L = 30, mmm = 30, pts = [];
+      const ramp = f => `rgb(${Math.round(246 - 110 * f)},${Math.round(200 - 160 * f)},${Math.round(160 - 140 * f)})`;
+      const draw = () => drawPlot(cv, { points: pts, series: [], xMin: 0, xMax: Math.max(20, ...pts.map(p => p.x)) * 1.05, yMin: 0, yMax: 130, xLabel: 'heat dose (°C-weeks)', yLabel: 'lowest symbiont level (% of normal)', hlines: [{ y: pts.thr, label: 'bleached below this line', color: COL.ros }], vlines: [{ x: 4, label: '4: bleaching expected' }, { x: 8, label: '8: severe', dy: 15 }] });
+      const calc = () => later(el, () => { const y0 = M.steady(27, ENV(L), null, P(), { days: 700 }).y, sh0 = y0.S[0]; pts = [];
+        for (let pk = 31; pk <= 35; pk += 0.5) for (const len of [7, 14, 28, 42, 56]) { const r = M.run({ Tf: hat(27, pk, 10, len), envF: () => ENV(L), days: 150, y0, P: P(), mmm, dt: 0.1 }); pts.push({ x: r.summary.maxDHW, y: 100 * r.summary.minSH / sh0, color: ramp((pk - 31) / 4), r: 5 }); }
+        pts.thr = 100 * 0.05 / sh0; draw(); });
+      [25, 30, 35].forEach(v => sg.append(h('button', { 'aria-pressed': v === L, onclick: e => { L = v; $$('button', sg).forEach(b => b.setAttribute('aria-pressed', b === e.target)); calc(); } }, 'Light ' + v)));
+      range(c, 'Usual summer maximum', 28, 32, 0.5, mmm, v => fmt(v, 1) + ' °C', v => { mmm = v; calc(); }, 'change'); key(el, [[ramp(0), '31 °C heatwaves'], [ramp(0.5), '33 °C'], [ramp(1), '35 °C']]); calc(); return { resize: draw }; },
+    lab: { presetKey: 'heatwave', show: ['T', 'SH', 'PS', 'ROS', 'GR', 'DHW'] } },
+
+  { t: 'What the model leaves out',
+    lead: 'A model this small is useful because you can see all of it. The price is a long list of things it does not do.',
+    prose: `<ul>
+      <li><b>One pathway to bleaching.</b> Everything runs through unused light and reactive oxygen. Real corals can bleach in other ways, including without a rise in light-driven reactive oxygen.</li>
+      <li><b>No acclimatisation.</b> A symbiont's heat threshold is fixed. Corals that have survived earlier heat often tolerate more; here the only route to that is shuffling between two symbiont types.</li>
+      <li><b>No reserves.</b> The host has no fat stores to draw on, so the model can tip faster than a real coral would. The authors say so themselves.</li>
+      <li><b>No death, only shrinking.</b> The model tracks biomass, not survival. This app calls the host "collapsed" once it has lost 95% of its peak tissue; that rule is ours, not the paper's.</li>
+      <li><b>One numerical setting matters.</b> The published code lets photosynthesis catch up with conditions over about a day. Making that near-instant moves the tipping point about half a degree cooler. The lab has a switch for it under Model version.</li>
+      <li><b>Daily averages.</b> There is no day and night, and light does not change with season unless you step in yourself.</li>
+      <li><b>A generic coral.</b> The parameters are rough estimates across species, not fitted to any one. Read the direction and shape of responses, not the exact numbers or temperatures.</li>
+      <li><b>Readouts are translations.</b> The model has no fluorometer and no cell counts. "Photosystems intact" is the model's damage factor; the Fv/Fm figure beside it is indicative only.</li></ul>
+      <p>The Model notes tab lists every equation and parameter, what was checked against the paper, and where this app departs from it.</p>`,
+    take: 'Use the model to understand why things happen and what should matter. Use observations to find out what actually happens on a reef.', maths: null, fig: null }
+  ];
+
+  function show(i) {
+    cur = clamp(i, 0, CH.length - 1); const c = CH[cur], host = $('#chap'); if (fig && fig.stop) fig.stop(); fig = null; LIVE = {}; host.innerHTML = '';
+    $$('#toc button').forEach((b, k) => b.setAttribute('aria-current', k === cur));
+    const figEl = c.fig ? h('div', { class: 'fig' }) : null, txt = h('div', { class: 'prose', html: c.prose + `<p class="take">${c.take}</p>` });
+    if (c.maths) txt.append(h('div', { class: 'maths', html: '<h3>The maths</h3>' + c.maths() }));
+    const nav = h('div', { class: 'nav' }, h('button', { class: 'btn', disabled: cur === 0 ? '' : null, onclick: () => go(cur - 1) }, 'Back'),
+      c.lab ? h('button', { class: 'btn', onclick: () => { LAB.load(c.lab); APP.go('lab'); } }, 'Try this in the lab') : null,
+      cur < CH.length - 1 ? h('button', { class: 'btn pri', onclick: () => go(cur + 1) }, 'Next: ' + CH[cur + 1].t) : h('button', { class: 'btn pri', onclick: () => APP.go('lab') }, 'Open the lab'));
+    host.append(h('h2', {}, c.t), h('p', { class: 'lead' }, c.lead), figEl ? h('div', { class: 'cols' }, figEl, txt) : txt, nav);
+    if (c.fig) fig = c.fig(figEl) || {};
+  }
+  function go(i) { show(i); const top = $('#view-how').getBoundingClientRect().top + scrollY - 4; if (scrollY > top) scrollTo({ top, behavior: REDUCED ? 'auto' : 'smooth' }); }
+  function loop(now) { const dt = Math.min((now - last) / 1000 || 0, 0.1); last = now; if (active && fig && fig.tick) fig.tick(dt); requestAnimationFrame(loop); }
+  function init() {
+    const toc = $('#toc'); CH.forEach((c, i) => toc.append(h('button', { onclick: () => go(i), 'aria-label': `Chapter ${i + 1}: ${c.t}` }, h('b', {}, String(i + 1)), h('span', {}, c.t))));
+    const cb = h('input', { type: 'checkbox', checked: '' }); cb.addEventListener('change', () => document.body.classList.toggle('nomaths', !cb.checked));
+    toc.append(h('label', { class: 'check sw' }, cb, 'Show the maths'));
+    addEventListener('resize', () => { if (active && fig && fig.resize) fig.resize(); }); requestAnimationFrame(loop);
+  }
+  return { init, setActive: v => { active = v; if (v) show(cur); }, chapters: CH };
+})();
+
+/* =============================== model notes =============================== */
+const NOTES = { init() {
+  const P1 = M.params('code'), P2 = M.params('paper'), R = (a, b, c, d) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td><td>${d || ''}</td></tr>`;
+  $('#notes').innerHTML = `
+  <h2>What this app runs</h2>
+  <p>The model is the coral and symbiont energy budget of Pfab et al. (2024), which adds temperature to the model of Cunning et al. (2017). It was ported to JavaScript from the authors' Mathematica source and runs entirely in your browser. Two quantities are integrated, host biomass and symbiont biomass; every other quantity is a flux calculated from them.</p>
+
+  <h2>What is published and what is added</h2>
+  <table><tr><th>Part</th><th>Source</th><th>Status</th></tr>
+   <tr><td>All fluxes, sharing rules and temperature responses for one symbiont type</td><td>Pfab et al. (2024); Cunning et al. (2017)</td><td>As published</td></tr>
+   <tr><td>Two symbiont types sharing the host's CO₂ and nitrogen; tolerant-type traits</td><td>Cunning et al. (2017) code; Brown et al. (2022)</td><td>Published separately. Combining it with the temperature response is done here and is unpublished</td></tr>
+   <tr><td>Extra heat tolerance for the tolerant type</td><td>This app</td><td>Extension, off by default</td></tr>
+   <tr><td>Damage that takes time to build and repair</td><td>This app</td><td>Extension, off by default. Long-run behaviour identical to the published model</td></tr>
+   <tr><td>"Photosystems intact" and the Fv/Fm figure</td><td>This app</td><td>A translation of the model's damage factor. The paper fitted the shape of maximum photosynthesis to Fv/Fm data but does not output Fv/Fm</td></tr>
+   <tr><td>Heat dose (DHW)</td><td>NOAA Coral Reef Watch definition</td><td>Applied to the tank's daily temperature, relative to the usual summer maximum you set</td></tr>
+   <tr><td>"Host collapsed"</td><td>This app</td><td>Flagged when the host has lost 95% of its peak biomass. The paper has no death, only negative growth</td></tr>
+   <tr><td>Outcome categories</td><td>Pfab et al. (2024)</td><td>Bleached or not (S/H below 0.05), crossed with host growing or shrinking. "Stayed healthy" is used only if the coral never bleached and the host lost no more than 10% of its tissue</td></tr>
+   <tr><td>Negative supplies</td><td>Cunning et al. (2017) code; Brown et al. (2022)</td><td>The host's surplus carbon cannot go below zero, and a negative supply to any process counts as zero. The Pfab code has no such limits; they matter only for a starved host, where its formulas would otherwise give negative photosynthesis</td></tr>
+   <tr><td>Temperature range</td><td>This app</td><td>The lab holds the water between 18 and 37 °C</td></tr>
+  </table>
+
+  <h2>Checked against the paper</h2>
+  <p>The port was run for the two seasonal scenarios of the paper's Fig. 3 and the steady states of Fig. 5. Values from the paper were read from the printed figures by eye.</p>
+  <table><tr><th>Quantity</th><th>This app, figure parameters</th><th>Paper figure</th><th>This app, Table 3 as printed</th></tr>
+   ${R('Severe summer (34 °C): peak S/H', '0.23 on day 146', 'about 0.23 near day 150', '0.31 on day 152')}
+   ${R('Severe summer: lowest S/H', '0.014', 'about 0.01 to 0.02', '0.074 (never below the bleaching line)')}
+   ${R('Severe summer: peak expulsion rate', '0.13 per day', 'about 0.13 to 0.15', '0.09 per day')}
+   ${R('Severe summer: peak reactive oxygen above baseline', '0.57', 'about 0.55 to 0.6', '0.44')}
+   ${R('Moderate summer (30 °C): peak S/H', '0.15', 'about 0.15', '0.17')}
+   ${R('Steady state: collapse between', '32 and 32.5 °C', 'between 32 and 33 °C', '32.5 and 32.75 °C')}
+   ${R('Metabolic speed-up at 40 °C', '1.85', 'about 1.8 to 1.9', '2.13')}
+  </table>
+  <p>The figures in the paper are reproduced by Q<sub>10</sub> = 1.67 and b = 6, the values in the authors' code. Table 3 of the paper prints Q<sub>10</sub> = 1.88 and b = 5, which do not reproduce the figures: with them, the paper's own severe summer does not bleach. The app therefore defaults to the figure values and offers the printed ones as an option under Model version.</p>
+
+  <h2>One numerical setting that matters</h2>
+  <p>Photosynthesis and symbiont growth depend on each other within an instant. The published code handles this by letting both relax toward their targets at a rate λ = 1 per day, treating them as "fast" variables. A day is not much faster than the changes going on around them, and the results depend on the choice:</p>
+  <table><tr><th>λ (per day)</th><th>Severe summer: peak S/H</th><th>Days bleached</th><th>Collapse when warmed slowly</th><th>Collapse when held from the start</th><th>33 °C for 60 days: days bleached</th></tr>
+   <tr><td>1 (published; default here)</td><td>0.23</td><td>77</td><td>32.75 °C</td><td>32.5 °C</td><td>37</td></tr>
+   <tr><td>5</td><td>0.20</td><td>87</td><td>32.5 °C</td><td>31.75 °C</td><td>45</td></tr>
+   <tr><td>20</td><td>0.19</td><td>91</td><td>32.25 °C</td><td>31.75 °C</td><td>46</td></tr>
+  </table>
+  <p>The behaviour is the same in kind, but thresholds move by half to three quarters of a degree and the paper's own Fig. 3 changes visibly. The lab keeps λ = 1 so that it matches the paper, and offers λ = 20 under Model version ("Fast variables settle almost instantly"). Temperatures in the table were stepped by 0.25 °C.</p>
+
+  <h2>Checks on this code</h2>
+  <ul>
+   <li>The authors' rules were transcribed a second time, independently, and compared with the app at 36,000 random states: the two agree to rounding error wherever all supplies are positive.</li>
+   <li>Two identical symbiont types behave exactly as one, whatever the split.</li>
+   <li>Quartering the time step changes S/H by less than 0.0001.</li>
+   <li>Rescaling host biomass at every step gives the same answer as not rescaling it.</li>
+   <li>The heat dose matches hand calculation, including the 1 °C cut-off and the 12-week window.</li>
+   <li>The damage-memory extension is advanced with its exact solution, so it stays correct at any temperature and repair time.</li>
+   <li>648 runs across the extremes of every control give no invalid numbers.</li>
+  </ul>
+  <p>These checks are in <code>test_audit.js</code> beside the source, and the comparison with the paper is in <code>test_model.js</code>.</p>
+
+  <h2>Equations</h2>
+  <h3>Stocks</h3>${eq(`d${s.H}/dt = ${s.H} (${s.jHG} − ${s.jHT})`)}${eq(`d${s.S}/dt = ${s.S} (${s.jSG} − ${s.jST})`)}
+  <h3>Light, photosynthesis and reactive oxygen</h3>
+  ${eq(`${s.jL} = ${s.A} ${s.astar} ${s.L}, &nbsp; ${s.A} = 1.256 + 1.386 e<sup>−6.479 S/H</sup>`)}
+  ${eq(`${s.jCP} = ${s.SU}(${s.jCPm}; ${s.yCL} ${s.jL}, (${s.jCO2} + ${s.rCH}) H/S + ${s.rCS}) / ${s.cROS}`)}
+  ${eq(`${s.jeL} = ${s.jL} − ${s.jCP} / ${s.yCL}, &nbsp; ${s.jNPQ} = (1/${s.jeL} + 1/${s.kNPQ})<sup>−1</sup>, &nbsp; ${s.cROS} = 1 + max(0, ${s.jeL} − ${s.jNPQ}) / ${s.kROS}`)}
+  <h3>Host</h3>
+  ${eq(`${s.jX} = ${s.jXm} ${fr(s.X, `${s.X} + ${s.KX}`)}, &nbsp; ${s.jN} = ${s.jNm} ${fr(s.N, `${s.N} + ${s.KN}`)}, &nbsp; ${s.jNH} = ${s.jN} + ${s.nNX} ${s.jX} + ${s.rNH}`)}
+  ${eq(`${s.jHC} = ${s.jX} + ${s.rhoC} S/H, &nbsp; ${s.jHG} = ${s.SU}(${s.jHGm}; ${s.yC} ${s.jHC}, ${s.jNH} / ${s.nNH})`)}
+  ${eq(`${s.rhoN} = ${s.jNH} − ${s.nNH} ${s.jHG}, &nbsp; ${s.jeC} = max(0, ${s.jHC} − ${s.jHG} / ${s.yC}), &nbsp; ${s.jCO2} = ${s.kCO2} ${s.jeC}`)}
+  <h3>Symbiont</h3>
+  ${eq(`${s.jSG} = ${s.SU}(${s.jSGm}; ${s.yC} ${s.jCP}, (${s.rhoN} H/S + ${s.rNS}) / ${s.nNS}), &nbsp; ${s.rhoC} = ${s.jCP} − ${s.jSG} / ${s.yC}`)}
+  ${eq(`${s.jST} = ${s.jST0} (1 + ${s.b} (${s.cROS} − 1)), &nbsp; ${s.jHT} = α × 0.03`)}
+  <h3>Recycling</h3>
+  ${eq(`${s.rCH} = 0.1 (${s.jHT} + ${fr('1 − ' + s.yC, s.yC)} ${s.jHG}), &nbsp; ${s.rCS} = 0.9 (${s.jST0} + ${fr('1 − ' + s.yC, s.yC)} ${s.jSG})`)}
+  ${eq(`${s.rNH} = 0.9 ${s.nNH} ${s.jHT}, &nbsp; ${s.rNS} = 0.9 ${s.nNS} ${s.jST0}`)}
+  <h3>Temperature</h3>
+  ${eq(`${s.alpha} = ${s.Q10}<sup>(${s.T} − ${s.T0}) / 10</sup>, &nbsp; ${s.sig}(${s.T}) = ${fr('1', `1 + e<sup>${s.gamma} (${s.T} − ${s.mu0})</sup>`)}, &nbsp; ${s.beta} = ${s.sig}(${s.T}) / ${s.sig}(${s.T0})`)}
+  ${eq(`${s.jCPm} = ${s.alpha} ${s.beta} ${s.jCPm0}; &nbsp; ${s.jHGm}, ${s.jSGm}, ${s.jXm}, ${s.jNm}, ${s.jHT}, ${s.jST0} ∝ ${s.alpha}`)}
+  <h3>Synthesizing unit</h3>${eq(`${s.SU}(${s.m}; A, B) = ${fr(`A B (A + B) ${s.m}`, `B² ${s.m} + A² (B + ${s.m}) + A B (B + ${s.m})`)}`)}
+  <h3>Extension: damage with memory</h3>${eq(`d${s.Q}/dt = ${s.kr} [ (1 − ${s.Q}) − e<sup>${s.gamma} (${s.T} − ${s.mu0})</sup> ${s.Q} ], &nbsp; ${s.beta} = ${s.Q} / ${s.sig}(${s.T0})`)}
+  <p>With two symbiont types, each type has its own ${s.jCP}, ${s.jSG}, ${s.cROS} and ${s.jST}. CO₂ and nitrogen from the host are divided by total symbiont biomass, light absorption uses the total S/H for self-shading, and the host receives the summed surplus carbon.</p>
+
+  <h2>Parameters</h2>
+  <table><tr><th>Symbol</th><th>Meaning</th><th>Value</th></tr>
+   ${[['Q10', `${P1.Q10} (figures), ${P2.Q10} (Table 3)`], ['b', `${P1.b} (figures), ${P2.b} (Table 3)`], ['T0', '28 °C'], ['mu0', '29.7 °C'], ['gamma', '0.58 per °C'], ['jCPm0', '2.8 (tolerant type 1.0)'], ['kROS', '80 (tolerant type 250)'], ['kNPQ', '112'], ['astar', '1.34'], ['yCL', '0.1'], ['yC', '0.8'], ['kCO2', '10'],
+     ['nNH', '0.18'], ['nNS', '0.13'], ['nNX', '0.2'], ['KX', '1 × 10⁻⁶ mol C per litre'], ['KN', '1.5 × 10⁻⁶ mol N per litre'], ['kr', '1/21 per day by default (extension)']].map(([k, v]) => `<tr><td class="eq" style="font-size:16px">${s[k]}</td><td>${SYM[k][1]}</td><td>${v}</td></tr>`).join('')}
+   <tr><td></td><td>Maximum rates at 28 °C, per day</td><td>host growth 1; symbiont growth 0.25 (tolerant 0.15); feeding 0.13; nitrogen uptake 0.035; host and symbiont turnover 0.03</td></tr>
+   <tr><td></td><td>Baseline environment</td><td>light 30 mol photons m⁻² d⁻¹; dissolved nitrogen 2 × 10⁻⁷ mol N per litre; prey 2 × 10⁻⁷ mol C per litre</td></tr>
+  </table>
+
+  <h2>How it is solved</h2>
+  <p>Fourth-order Runge-Kutta with a step of 0.05 days (0.1 for runs longer than 700 days, 0.025 when the fast variables are set to settle almost instantly). Photosynthesis and symbiont growth depend on each other instantaneously, so they are carried as fast variables relaxing toward their targets at a rate of 1 per day, following Pfab et al. (2022). Each run starts 100 days before day 0 so the coral has settled, from S/H = 0.1. Host biomass is rescaled to 1 after every step, which is exact because all rates depend only on ratios; the growth factor is accumulated separately. In two-type runs the chosen mix of types is imposed at day 0, after the settling period. The tolerant type's maximum growth rate is 0.15 per day, as in Brown et al.'s text and code; their appendix gives 0.1.</p>
+
+  <h2>Sources</h2>
+  <ul>
+   <li>Pfab F, Detmer AR, Moeller HV, Nisbet RM, Putnam HM, Cunning R (2024). Heat stress and bleaching in corals: a bioenergetic model. <i>Coral Reefs</i> 43:1627–1645. <a href="https://doi.org/10.1007/s00338-024-02561-1" target="_blank" rel="noopener">doi:10.1007/s00338-024-02561-1</a>. Code: <a href="https://github.com/ferdi-p/coral-heat-stress" target="_blank" rel="noopener">github.com/ferdi-p/coral-heat-stress</a></li>
+   <li>Cunning R, Muller EB, Gates RD, Nisbet RM (2017). A dynamic bioenergetic model for coral-<i>Symbiodinium</i> symbioses and coral bleaching as an alternate stable state. <i>Journal of Theoretical Biology</i> 431:49–62. <a href="https://doi.org/10.1016/j.jtbi.2017.08.003" target="_blank" rel="noopener">doi:10.1016/j.jtbi.2017.08.003</a></li>
+   <li>Brown AL, Pfab F, Baxter EC, Detmer AR, Moeller HV, Nisbet RM, Cunning R (2022). Analysis of a mechanistic model of corals in association with multiple symbionts: within-host competition and recovery from bleaching. <i>Conservation Physiology</i> 10:coac066. <a href="https://doi.org/10.1093/conphys/coac066" target="_blank" rel="noopener">doi:10.1093/conphys/coac066</a></li>
+   <li>Pfab F, Brown AL, Detmer AR et al. (2022). Timescale separation and models of symbiosis: state space reduction, multiple attractors and initialization. <i>Conservation Physiology</i> 10:coac026.</li>
+  </ul>
+  <p>Built by Alex Sen Gupta with Claude. The model is the work of the authors above; errors in this port or its extensions are ours.</p>`;
+} };
+
+/* ============================== page wiring ============================== */
+const APP = { view: 'lab', go(v) {
+  APP.view = v; $$('.view').forEach(e => e.classList.toggle('on', e.id === 'view-' + v)); $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.view === v));
+  LAB.setActive(v === 'lab'); HOW.setActive(v === 'how'); if (v !== 'lab') { try { history.replaceState(null, '', '#' + v); } catch (e) { /* ignore */ } } scrollTo(0, 0);
+} };
+document.addEventListener('DOMContentLoaded', () => {
+  $$('.tabs button').forEach(b => b.addEventListener('click', () => APP.go(b.dataset.view)));
+  const m = location.hash.match(/^#(how|notes)$/);
+  NOTES.init(); HOW.init(); LAB.init();
+  if (m) APP.go(m[1]);
+});
+
+</script>
+</body>
+</html>

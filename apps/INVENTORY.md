@@ -5,7 +5,7 @@ A rebuilt app goes into `apps/<name>/index.html`. It becomes the "master" versio
 
 Status key: ⬜ not started · 🔍 reviewed · 🛠️ rebuilt, awaiting your check · ✅ signed off and linked from the site
 
-_Last updated: 16 Nov 2026 (6 of ~40 apps done)_
+_Last updated: 22 Nov 2026 (7 of ~40 apps done, 1 awaiting your check: estuary)_
 
 ## Progress
 
@@ -17,6 +17,8 @@ _Last updated: 16 Nov 2026 (6 of ~40 apps done)_
 | 4 | Why marine heatwaves accelerate (was MHW acceleration explainer) | was `simulations/MHW_acceleration/` (now `old_apps/MHW_acceleration/`, including the unused .nc files) | ✅ | `apps/mhw/` | Live 23 Oct. Linked from Academic Apps (card) and the MHW hub page (`MarineHeatwaves/mhw.html`). |
 | 5 | Research group (was honeycomb) | was `students/research_group_honeycomb.html` (now `old_apps/research_group_honeycomb/`) | ✅ | `students/research_group.html` + `research_group.json` | Live 16 Nov. Linked from the homepage (index.html and js/homepage.js). |
 | 6 | Climate indicators (was Climate indices dashboard) | was `climate indices/index.html` (now `old_apps/climate_indices_dashboard/`; data and `climate_dashboard.py` stay in `climate indices/`) | ✅ | `apps/climate-indices/` | Live 16 Nov. Opens from the homepage "Climate Indices" pop-up. ONI download fix confirmed on the VM. |
+| 7 | Estuary (was 2-Layer Estuary Model) | `simulations/estuary/model_2layer.html` (still linked, via `simulations/estuary/index.html`) | 🛠️ | `apps/estuary/` | Rebuilt 21 Nov, placed 22 Nov, audited and corrected 22 Nov. Physics rewritten; explainer and heat budget added. Not linked from anywhere yet. Test scripts in `apps/estuary/tests/`. |
+| 8 | Coral heat-stress lab (replaces Coral bleaching simulator) | was `simulations/coral_lagoon/coral_bleaching_multiyear.html` (now `old_apps/coral_lagoon/`); the new app was first built in `My AI/Coral Model/` | ✅ | `apps/coral-heat-lab/` | Live 22 Nov. Linked from Academic Apps ("Coral Bleaching" card). A different, mechanistic model, not a rebuild of the old one. Source files and model tests are in `My AI/Coral Model/coral-heat-lab-src/`. |
 
 ## Notes for later
 
@@ -27,13 +29,12 @@ _Last updated: 16 Nov 2026 (6 of ~40 apps done)_
 ### Academic Apps page (simulations and explainers)
 | App | Current location | Status |
 |-----|------------------|--------|
-| Coral bleaching simulator | `simulations/coral_lagoon/coral_bleaching_multiyear.html` | ⬜ |
 | Reef bathtub model (+ explainer) | `simulations/coral_reef_pH/` | ⬜ |
 | Coral reef timeline | `simulations/coral_timeline_webapp/index.html` | ⬜ |
 | Ocean SST explorer (seasonality) | `simulations/seasonality/index.html` | ⬜ |
 | Synthetic SST generator | `simulations/syntheticSST/web_app/index.html` | ⬜ |
 | Stommel basin simulator | `simulations/stommel_model/index.html` | ⬜ |
-| Estuary models (2- and 3-layer) | `simulations/estuary/` | ⬜ |
+| Estuary model, 3-layer (and the estuary hub page) | `simulations/estuary/model_3layer.html`, `simulations/estuary/index.html` | ⬜ |
 | Wave superposition | `simulations/waves/w7.html` | ⬜ |
 | Deriving the Coriolis force | `teaching_content/Deriving_Coriolis_Force.html` | ⬜ |
 | Overfitting and spurious skill | `teaching_content/overfitting/overfitting_app.html` | ⬜ |
@@ -383,3 +384,104 @@ Tested at 1440×900, 820×1180 and 390×844 in both themes: no script errors, no
 - Charts drawn lazily when scrolled into view (correct size); uses the smaller plotly-basic bundle; no PapaParse.
 - Tested at 1440×900 and 390×844: no script errors, no horizontal scrolling.
 - Homepage tooltip updated (it mentioned IOD and SAM, which the dashboard never showed).
+
+## 7. Estuary, 2-layer (`apps/estuary/`)
+
+**Problems found in the old model (`simulations/estuary/EstuaryModel_2layer.js`)**
+- **Exchange flow driven by the wrong thing.** It depended on the top-to-bottom density difference in each box, not the along-estuary gradient. With surface heating switched off the two layers stayed identical forever; with it on, the diurnal cycle seeded a self-feeding stratification whose end state did not depend on the heating.
+- **More river flow gave weaker layering** (the opposite of real estuaries), and with zero river flow the head stayed fresh.
+- **Tidal mixing was numerical.** The tide only reduced layering through diffusion in the upwind scheme, so results changed with the number of boxes (salinity difference 5.8 / 11.7 / 16.7 / 19.3 for 10 / 20 / 40 / 80 boxes).
+- **Salt and volume not conserved.** No vertical flow linked the layers; width was missing from the continuity equation (tapered geometry gave 107 m³/s out for 30 m³/s in).
+- Time step 300 s or box length 1000 m gave NaN. Vertical-mixing slider showed 3e-5 while the model started at 1e-6. The TVD option gave half the correct advection; presets and CSV export were unreachable. Heat flux had zero mean and no convective mixing.
+- Exchange-flow arrows were under 1 px and never drawn; heating arrows pointed away from the water; one model step per frame, so equilibrium took 7 to 14 minutes.
+
+**New model**
+- Resolved tide (shallow-water equations, quadratic friction, M2 plus optional S2 for spring–neap).
+- Exchange flow from the along-estuary density gradient against tidal turbulence (Hansen and Rattray 1965, as in MacCready 2004), capped by gravity-current speed and by how fast turbulence can lift deep water.
+- Mixing scales with the tidal current; optional damping by layering (off by default).
+- Flux-form salt and heat with upwelling between layers; convective adjustment; coastal box outside the mouth.
+- Heat budget: sunshine with day and night, loss proportional to water minus air temperature (40 W/m² per °C).
+- Time step set internally; up to 20 model days per second.
+
+**Tests (`apps/estuary/tests/acceptance.js`, run with `node acceptance.js`; all 16 pass. See also the audit below.)**
+- Salt and heat budgets close to rounding error; a uniform tracer stays uniform.
+- Salt intrusion shortens with river flow (slope −0.44); layering rises with river flow and falls with tidal range.
+- Results change by 1 to 4% between 20, 40 and 80 boxes; finite at the corners of every slider range.
+- Knudsen's relation holds to about 7% halfway up the salty reach at default settings. It fails near the mouth, with big tides and in shallow channels, because the tide carries much of the salt. The page shows that as its own line in the salt ledger.
+
+**New page**
+- Explainer (9 steps) that drives the live model with one process switched on at a time, with equations and a term-by-term key; Lab with 9 scenarios, main controls and an advanced drawer.
+- Long section plus plan view; live or tidal-average view; colour by salinity, temperature or density; drifting specks and upwelling arrows.
+- Readout strip, along-estuary profiles, residual flow, time series, heat budget bars, water-and-salt ledger. "About the model" lists what is left out.
+- Checked in headless Chrome at 1440×1000 and 390×844, light and dark: no script errors. Not yet checked in Safari, on a real tablet or phone, or with the web fonts loaded.
+
+**Known limits, for Alex to judge**
+- Fixed interface, so the weak-tide (salt wedge) end is only qualitative.
+- Linear heat loss gives too high an equilibrium temperature in hot scenarios (about 34 °C in the heatwave).
+- The 3-layer model uses the old exchange formula and very likely has the same problems; not yet tested.
+
+**Audit, 22 Nov (code re-read line by line; model tested against analytical solutions; page claims checked against the model)**
+
+Defects found and fixed:
+- **Tidal averages were shown before they were valid.** For 12 model hours after every reset the "tidally averaged" flows were part-cycle averages (e.g. 178 m³/s seaward when the true value was 0). They are now held back until a full day and a half has been averaged.
+- **Flushing time flickered with the tide** (17.6 to 23.2 days in a steady state) because it used the instantaneous volume. Now steady (20.4).
+- **Sign error in the step 3 equation** (river against stirring), given the stated direction of x.
+- **Explainer statements that the model did not bear out**: the estuary filling "almost together" and slack "at high and low water" (high water at the head trails the mouth by 2 hours and the current turns 91 minutes after high water at default settings; the page now measures and shows both); "a couple of weeks" for the river to flush the salt (three); exchange speeds; "well mixed" under big tides (only with a weak river as well).
+- **Salt ledger**: kg/s was missing the factor of density (2.5%); and it mixed instantaneous river flow with averaged exchange, which was wrong during a flood.
+- **Tide**: the ocean level was applied one time step early and half a box seaward of the mouth (1 to 3% error in the tide). Moving the tidal sliders made the sea level jump, sending a spurious surge up the channel; changes are now eased in over half an hour.
+- About-panel claims corrected (time step range; sensitivity to the number of boxes). Wrong message for an evaporating (inverse) estuary fixed; colour scales no longer saturate.
+
+Checked and found correct (`apps/estuary/tests/analytical.js`, 14 checks):
+- Tide against the exact solution for a closed channel with linear friction: within 0.5% everywhere.
+- Advection converges at order 1.75; a bump 3 boxes wide carried 12 boxes keeps 92% of its height with no overshoot.
+- River against stirring: exponential decay length within 0.2% of theory. River against exchange flow: Chatwin's (1976) solution, slope within 1.5% of theory.
+- Layer interface (0.42) and transport coefficient (0.26) match the Hansen and Rattray profile.
+- Heating with night-time convection matches an independent integration to 0.001 °C; sunshine averages to the set value.
+- Tidal averaging leaves 0.1% of the tidal flow; no overshoots in salinity or temperature through a flood and a spring–neap cycle.
+- In the browser: model speed matches the selected speed to 0.3%; every readout, bar, ledger row and tooltip matches the model; no sideways scrolling from 360 to 1440 px; no script errors.
+
+Still not checked: Safari, a real tablet or phone, the web fonts.
+
+## 8. Coral heat-stress lab (`apps/coral-heat-lab/`)
+
+Status: ✅ live 22 Nov 2026. Replaces the old Coral bleaching simulator on the Academic Apps page (old version in `old_apps/coral_lagoon/`).
+
+**What it is.** A virtual tank experiment built on the coral and symbiont energy-budget model of Pfab et al. (2024, *Coral Reefs*), with three tabs: the Lab, a 12-chapter step-through explainer ("How it works"), and Model notes (all equations, parameters and what was checked). For MSCI2060 and for showing to coral scientists.
+
+**Correctness.**
+- The model was re-ported from the authors' Mathematica code and checked against the paper's Fig. 3 and Fig. 5 (values read from the figures by eye). Severe 34 °C summer: S/H peaks at 0.23 on day 146 and falls to 0.014, as in the figure.
+- The paper's figures are reproduced by the values in the authors' code (Q10 = 1.67, b = 6), not by Table 3 as printed (1.88, 5). With the Table 3 values the paper's own severe summer does not bleach (lowest S/H 0.074). The app defaults to the figure values, with Table 3 as a switch.
+- Two symbiont types use the traits of Brown et al. (2022). Combining them with the Pfab temperature response is unpublished and is labelled so in the app.
+- Added and labelled as extensions, off by default: damage that takes time to build and repair (one new parameter, repair time, default 21 days, not fitted to data), and extra heat tolerance for the tolerant symbiont.
+- "Photosystems intact" and the Fv/Fm figure are a translation of the model's damage factor; the model itself has no Fv/Fm output. "Host collapsed" (95% tissue loss) is the app's rule, not the paper's.
+- The answers given under "Experiments to try" were each checked by running the experiment.
+
+**Checks done.** Headless Chrome at 1280 px and 390 px: no console errors, no sideways scrolling, dragging points, pinning runs, CSV download, link restore and the explainer's "Try this in the lab" buttons all work. Not yet tried on a real tablet or phone.
+
+**Open points.**
+- The model coral needs a much larger heat dose than real corals to bleach (about 8 °C-weeks without bleaching against a 30 °C summer maximum), and the host often starves before the coral whitens. Both are stated in the app; expect questions from coral scientists.
+- No seasonal light, no dark mode.
+- To rebuild after editing the source: `python3 build.py <path to index.html>` in `coral-heat-lab-src/`; `node test_model.js` re-runs the comparison with the paper.
+
+**Audit and fixes, 22 Nov** (model code compared with the authors' source; numerical tests; every on-screen number and every stated result checked against the model). The fixed version overwrote the first one.
+
+Defects found and fixed:
+- **Damage-memory extension went wrong in very hot water.** It showed photosystems 100% intact at 39 to 41 °C because the time-stepping was unstable there. It is now advanced with its exact solution.
+- **The tank could run hotter than the editor showed** (up to 41 °C, drawn clipped at 37 °C). The lab now holds the water within 18 to 37 °C and says so when a treatment hits the limit.
+- **Outcome wording.** "Stayed healthy" appeared when the host had lost half its tissue, and the status read "Healthy" with 13% of photosystems working. Outcomes now say what happened ("Did not bleach, but the host lost tissue"); the status reads "Not bleached, host growing".
+- **Starved host.** Negative surplus carbon is now held at zero, as in Cunning et al. (2017) and Brown et al. (2022). Results for the paper's figures are unchanged.
+- **Shared links** are now checked value by value; a damaged link can no longer break the page. An intervention whose end is before its start now uses the two days in order.
+- **"% of normal" in the diagram** now follows the chosen parameter set. A source comment miscited Cunning et al. (2017); the unverified author list for Pfab et al. (2022) is now "et al.".
+- **Clarity.** Every control, plot and readout in the Lab has an "i" explanation; plots have axis titles and a key for the shading; a "New here?" panel gives a first step and leads to the tour and the guided experiments; the temperature editor works from the keyboard; kept runs carry a description; "usual summer maximum" is used throughout and its control sits with the temperature settings.
+
+Found, and left as published at your request:
+- **The results depend on a numerical setting in the authors' code** (the rate at which photosynthesis and symbiont growth relax, 1 per day). Making it near-instant moves the tipping point 0.5 to 0.75 °C cooler and changes the paper's Fig. 3 (peak S/H 0.23 to 0.19, bleached 77 to 91 days). The default stays at the published value so the app matches the paper; there is a switch under Model version and a table in Model notes. Worth raising with the authors, along with Table 3.
+
+Checked and found correct (`coral-heat-lab-src/test_audit.js`, 9 checks, all pass; run with `node test_audit.js`):
+- A second, independent transcription of the authors' rules agrees with the app to rounding error at 36,000 random states.
+- Two identical symbiont types behave exactly as one. Quartering the time step changes S/H by less than 0.0001. Rescaling host biomass each step is exact.
+- Heat dose matches hand calculation (1 °C cut-off, 12-week window). Damage memory matches its exact solution at any temperature.
+- 648 runs across the extremes of every control give no invalid numbers. The coral is settled by day 0.
+- In the browser: every displayed number matches the model; all eight guided-experiment answers hold; no console errors; no sideways scrolling at 390 px.
+
+Still not checked: Safari, a real tablet or phone, the web fonts.

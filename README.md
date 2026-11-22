@@ -155,7 +155,7 @@ Accessed via `app_playground.html`. Self-contained HTML/JS apps:
 | `waves/` | Wave propagation models (w1--w7) |
 | `predator_prey/` | Lotka-Volterra predator-prey dynamics |
 | `monte_carlo_simulation/` | Monte Carlo sampling demonstrations |
-| `coral_lagoon/` | Multi-year coral bleaching model |
+| `coral_lagoon/` | Moved: replaced by `apps/coral-heat-lab/` (a different, mechanistic model), old version in `old_apps/coral_lagoon/` |
 | `counterintuitive_correlations/` | Correlation visualisation |
 | `traffic_model/` | Moved: rebuilt app is `apps/traffic/`, old version in `old_apps/traffic_model/` |
 | `schelling_model/` | Moved: rebuilt app is `apps/schelling/`, old version in `old_apps/schelling_model/` |

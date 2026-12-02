@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is that trend real? Monte Carlo significance testing</title>
+<meta name="description" content="Make a noisy time series, then test whether its trend could be chance by building thousands of fake series with no trend. Compares three resampling methods.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --page:#EEF1F7; --surf:#FFFFFF; --well:#F5F7FB; --ink:#1B2338; --ink2:#4A5470; --muted:#6C7690; --line:#D5DBE8;
+  --brand:#2B2F77; --brand-d:#1E2159;
+  --m-points:#2a78d6; --m-blocks:#eb6834; --m-model:#1baf7a;
+  --sans:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 var(--sans)}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #7A80E0;outline-offset:2px;border-radius:4px}
+[hidden]{display:none!important}
+
+.topbar{background:var(--surf);border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;padding:12px 22px}
+.back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink2);font-size:14px;padding:6px 10px;border-radius:6px;border:1px solid var(--line)}
+.back:hover{color:var(--ink);background:var(--well)}
+.titles h1{font-size:22px;letter-spacing:-.01em;line-height:1.2}
+.titles p{font-size:14px;color:var(--ink2)}
+
+main{max-width:1180px;margin:0 auto;padding:18px 22px 60px;display:flex;flex-direction:column;gap:16px}
+.intro{max-width:74ch;font-size:17px;color:var(--ink2)}
+.intro b{color:var(--ink)}
+.step{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.step>header{display:flex;gap:12px;align-items:baseline;margin-bottom:10px}
+.num{flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-size:15px;transform:translateY(3px)}
+.step h2{font-size:20px;letter-spacing:-.01em;line-height:1.25}
+.step .say{max-width:72ch;color:var(--ink2);margin-bottom:12px}
+.step .say b{color:var(--ink)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+.cols.even{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+canvas{display:block;width:100%}
+.chart{position:relative}
+.cap{font-size:13.5px;color:var(--ink2);margin-top:6px}
+.cap b{color:var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--ink2);margin-top:6px}
+.key i{display:inline-block;width:18px;height:0;border-top:3px solid;margin-right:6px;vertical-align:4px}
+.key i.dash{border-top-style:dashed}
+.key i.dot{width:10px;height:10px;border:0;border-radius:50%;vertical-align:-1px}
+.key i.ramp{width:46px;height:10px;border:0;border-radius:3px;vertical-align:-1px;background:linear-gradient(90deg,#C8B4EC,#3E167C)}
+
+.ctl{display:flex;flex-direction:column;gap:12px}
+.row label{display:flex;justify-content:space-between;gap:8px;font-size:14.5px;align-items:baseline}
+.row output{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.row input[type=range]{width:100%;accent-color:var(--brand);margin:2px 0 0;height:24px}
+.row small{display:block;font-size:12.5px;color:var(--muted);line-height:1.35}
+.btn{border:1px solid var(--line);background:var(--well);border-radius:8px;padding:8px 14px;font-size:14.5px;font-weight:600}
+.btn:hover{border-color:var(--brand)}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.pri:hover{background:var(--brand-d)}
+.btn:disabled{opacity:.45;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13.5px;color:var(--ink2)}
+.chips button{border:1px solid var(--line);background:var(--surf);border-radius:20px;padding:4px 12px;font-size:13.5px}
+.chips button:hover{border-color:var(--brand)}
+
+.methods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.method{text-align:left;border:2px solid var(--line);background:var(--surf);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;position:relative}
+.method b{font-size:16px;display:flex;align-items:center;gap:8px}
+.method b::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--c)}
+.method span{font-size:14px;color:var(--ink2);line-height:1.4}
+.method em{font-style:normal;font-size:12.5px;color:var(--muted)}
+.method[aria-pressed=true]{border-color:var(--c);background:var(--well)}
+.method .done{position:absolute;right:10px;top:10px;font-size:12px;font-weight:700;color:var(--ink2);background:#E6EAF3;border-radius:20px;padding:1px 8px}
+
+.trail{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;padding:0;list-style:none;font-size:13.5px}
+.trail li{padding:3px 12px;border-radius:20px;border:1px solid var(--line);color:var(--muted);background:var(--surf)}
+.trail li.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
+.trail li.past{color:var(--ink);background:var(--well)}
+.now{background:var(--well);border-radius:10px;padding:12px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.now p{flex:1 1 420px;max-width:72ch}
+.now .acts{display:flex;gap:8px;flex-wrap:wrap}
+.extra{background:var(--well);border-radius:10px;padding:10px 14px;margin-top:10px;font-size:14.5px}
+.verdict{border-left:5px solid var(--c,var(--brand));background:var(--well);border-radius:0 10px 10px 0;padding:12px 16px;margin-top:12px;max-width:80ch}
+.verdict b.big{font-size:18px;display:block;margin-bottom:2px}
+
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:8px}
+.trio .cell{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.trio h3{font-size:15px;display:flex;align-items:center;gap:8px}
+.trio h3::before{content:"";width:11px;height:11px;border-radius:50%;background:var(--c)}
+.trio .res{font-size:14px;color:var(--ink2);min-height:3.2em;margin-top:4px}
+.trio .res b{color:var(--ink);font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:10px;margin-top:10px;max-width:760px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 54px;gap:10px;align-items:center;font-size:14.5px}
+.bar .track{height:22px;background:var(--well);border-radius:4px;position:relative}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--c);min-width:2px}
+.bar .aim{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--ink)}
+.bar b{font-variant-numeric:tabular-nums;text-align:right}
+.aimlab{font-size:13px;color:var(--ink2);margin-top:6px}
+progress{width:220px;height:10px;accent-color:var(--brand);vertical-align:middle}
+
+.rail{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 6px;font-size:13px;color:var(--muted)}
+.rail li{display:flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border-radius:20px;border:1px solid var(--line);background:var(--surf)}
+.rail li b{width:20px;height:20px;border-radius:50%;background:#C9CFE0;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.rail li.done{color:var(--ink)}.rail li.done b{background:#5B6190}
+.rail li.active{border-color:var(--brand);color:var(--ink);font-weight:700}.rail li.active b{background:var(--brand)}
+.step>header{flex-wrap:wrap}
+.step .sum{font-size:14.5px;color:var(--ink2);flex:1 1 300px}
+.step .chg{margin-left:auto}
+.btn.small{padding:4px 10px;font-size:13px}
+.step.locked{background:transparent;border-style:dashed;padding:10px 20px}
+.step.locked>header{margin:0}.step.locked h2{color:var(--muted);font-size:17px;font-weight:600}.step.locked .num{background:#C9CFE0}
+.step.locked .body,.step.done .body{display:none}
+.step.done{padding:10px 20px}.step.done>header{margin:0}.step.done h2{font-size:17px}.step.done .num{background:#5B6190}
+.step.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(43,47,119,.08)}
+.step:not(.done) .chg,.step:not(.done) .sum{display:none}
+.reading{background:var(--well);border-radius:10px;padding:12px 16px;font-size:15px}
+.reading h3{font-size:16px;margin-bottom:4px}
+.reading ul{margin:6px 0 8px;padding-left:20px}
+.reading li{margin:5px 0}
+.method .rec{font-size:12px;font-weight:700;color:#0d5a3d;background:#DDF3E9;border-radius:20px;padding:1px 8px;align-self:flex-start;margin-top:2px}
+.next{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.next .note{font-size:14px;color:var(--ink2)}
+.method[disabled]{opacity:.6;cursor:default}
+details.more{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:0 20px}
+details.more>summary{cursor:pointer;font-weight:700;padding:14px 0;font-size:17px}
+details.more dl{margin:0 0 14px;display:grid;grid-template-columns:190px minmax(0,1fr);gap:8px 18px;max-width:900px}
+details.more dt{font-weight:700}
+details.more dd{margin:0;color:var(--ink2)}
+details.more ul{margin:0 0 16px;padding-left:20px;max-width:80ch;color:var(--ink2)}
+details.more li{margin:6px 0}
+.info{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1px solid #8E96B0;background:#fff;color:var(--ink2);font:italic 700 13px/1 Georgia,serif;padding:0;margin-left:4px;vertical-align:1px}
+.info:hover{background:var(--brand);border-color:var(--brand);color:#fff}
+#pop{position:fixed;z-index:30;max-width:360px;background:var(--surf);border:1px solid var(--brand);border-radius:10px;padding:12px 14px;font-size:14.5px;line-height:1.5;box-shadow:0 6px 24px rgba(27,35,56,.18)}
+#pop i{color:var(--ink)}
+#tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:#fff;font-size:13px;line-height:1.35;padding:6px 9px;border-radius:7px;display:none;max-width:240px}
+
+@media (max-width:900px){
+  .cols,.cols.even{grid-template-columns:1fr}
+  .methods,.trio{grid-template-columns:1fr}
+  main{padding:12px 12px 50px}
+  .step{padding:14px}
+  .topbar{padding:10px 12px}
+  .back span{display:none}
+  details.more dl{grid-template-columns:1fr;gap:2px 0}
+  details.more dd{margin-bottom:8px}
+  .bar{grid-template-columns:104px minmax(0,1fr) 48px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="back" href="../../academic_apps.html" aria-label="Back to Academic Apps">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    <span>Apps</span>
+  </a>
+  <div class="titles">
+    <h1>Is that trend real?</h1>
+    <p>Testing a trend by Monte Carlo resampling</p>
+  </div>
+</header>
+
+<main>
+  <p class="intro">A time series can show a trend even when nothing is driving it. Random ups and downs sometimes line up, purely by chance, into what looks like a steady rise or fall. So before believing a trend, ask: <b>how big a trend can noise produce on its own?</b> This page answers that by building thousands of fake series that have the same kind of noise as the data but no trend, and seeing where the real trend falls among them.</p>
+  <ol class="rail" id="rail" aria-label="Progress"></ol>
+
+  <section class="step" id="st1">
+    <header><span class="num">1</span><h2>Make a time series</h2><span class="sum"></span><button class="btn small chg" id="chg1">Change the series (starts again)</button></header>
+    <div class="body">
+      <p class="say">A time series here is a straight-line trend plus random noise. Choose both. In real data you would not know the true trend, only the wiggly line. When you are happy with the series, lock it in.</p>
+      <div class="cols">
+        <div>
+          <div class="chart"><canvas id="cSeries" style="height:340px" role="img" aria-label="The time series and its line of best fit"></canvas></div>
+          <div class="key"><span><i style="border-color:#1B2338"></i>the data</span><span><i class="dash" style="border-color:#C2185B"></i>line of best fit</span></div>
+          <p class="cap" id="fitCap" aria-live="polite"></p>
+        </div>
+        <div class="ctl">
+          <div class="chips" id="presets"><span>Start from</span></div>
+          <div class="row"><label for="n">Length <output id="nv"></output></label><input type="range" id="n" min="30" max="300" step="10"><small>Number of time steps, such as years.</small></div>
+          <div class="row"><label for="tr">True trend <output id="trv"></output></label><input type="range" id="tr" min="-0.03" max="0.03" step="0.001"><small>The slope built into the data. Set it to 0 to see what chance alone does.</small></div>
+          <div class="row"><label for="sd">Noise size <output id="sdv"></output></label><input type="range" id="sd" min="0.2" max="3" step="0.1"><small>Standard deviation of the noise.</small></div>
+          <div class="row"><label for="phi">Noise memory <output id="phiv"></output></label><input type="range" id="phi" min="0" max="0.9" step="0.05"><small>How much each value resembles the one before it (lag-1 autocorrelation). 0 is spiky and independent; 0.8 wanders slowly.</small></div>
+          <button class="btn" id="reroll">New random noise</button>
+        </div>
+      </div>
+      <div class="next"><button class="btn pri" id="lock1">Use this series</button></div>
+    </div>
+  </section>
+
+  <section class="step" id="st2">
+    <header><span class="num">2</span><h2>Remove the trend</h2><span class="sum"></span></header>
+    <div class="body">
+      <p class="say" id="say2"></p>
+      <div class="chart" style="max-width:860px"><canvas id="cDet" style="height:300px" role="img" aria-label="The data, then the noise left after the line of best fit is removed"></canvas></div>
+      <div class="key" id="key2"></div>
+      <div class="next" id="acts2"></div>
+    </div>
+  </section>
+
+  <section class="step" id="st3">
+    <header><span class="num">3</span><h2>Check the noise for memory</h2><span class="sum"></span></header>
+    <div class="body">
+      <p class="say">Before choosing how to make fake series, find out what kind of noise this is. The key question is whether it has <b>memory</b>: does each value resemble the ones just before it? The chart measures this directly. Each bar is the <b>autocorrelation</b> at one lag: how alike values are when they are that many steps apart (1 = identical, 0 = unrelated).</p>
+      <div class="cols even">
+        <div>
+          <div class="chart"><canvas id="cAcf" style="height:300px" role="img" aria-label="Autocorrelation of the detrended time series at each lag"></canvas></div>
+          <div class="key"><span><i class="dot" style="background:#5B6190;border-radius:2px"></i>autocorrelation of the detrended series</span><span><i class="dot" style="background:#DDE2EE;border-radius:2px;width:22px"></i>range expected if the noise had no memory</span><span><i class="dash" style="border-color:#1baf7a"></i>what an AR(1) model predicts</span></div>
+        </div>
+        <div class="reading" id="acfRead" aria-live="polite"></div>
+      </div>
+      <div class="next"><button class="btn pri" id="lockAcf">Continue</button></div>
+    </div>
+  </section>
+
+  <section class="step" id="st4">
+    <header><span class="num">4</span><h2>Choose how to make fake series</h2><span class="sum"></span></header>
+    <div class="body">
+      <p class="say">Each fake series must look like the data's noise, but have no trend. There are three common ways to make one. They differ in how they treat the noise's memory, and that turns out to matter a great deal. You will be able to come back and try the others.</p>
+      <div class="methods" id="methods"></div>
+      <p class="cap">What is an autoregressive model? <button type="button" class="info" data-info="ar" aria-label="What is an autoregressive model?">i</button></p>
+      <div class="next"><button class="btn pri" id="lock3">Use this method</button></div>
+    </div>
+  </section>
+
+  <section class="step" id="st5">
+    <header><span class="num">5</span><h2>Build fake series with no trend</h2><span class="sum"></span></header>
+    <div class="body">
+      <div class="now"><p id="nowText" aria-live="polite"></p><div class="acts" id="acts"></div></div>
+      <div class="cols even">
+        <div>
+          <div class="chart"><canvas id="cWork" style="height:300px" role="img" aria-label="The noise, or the latest fake series"></canvas></div>
+          <div class="key" id="workKey"></div>
+          <div class="extra" id="extra" hidden></div>
+        </div>
+        <div>
+          <div class="chart"><canvas id="cHist" style="height:300px" role="img" aria-label="Histogram of the trends of the fake series"></canvas></div>
+          <p class="cap" id="histCap"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" id="st6">
+    <header><span class="num">6</span><h2>Compare with the real trend</h2><span class="sum"></span></header>
+    <div class="body">
+      <p class="say" id="say5"></p>
+      <div class="cols even">
+        <div><div class="chart"><canvas id="cHist5" style="height:300px" role="img" aria-label="Histogram of fake trends with the real trend marked"></canvas></div><p class="cap" id="histCap5"></p></div>
+        <div><div class="verdict" id="verdict" hidden aria-live="polite"></div></div>
+      </div>
+      <div class="next" id="acts5"></div>
+    </div>
+  </section>
+
+  <section class="step" id="st7">
+    <header><span class="num">7</span><h2>Compare the three methods</h2><span class="sum"></span></header>
+    <div class="body">
+      <p class="say">Same data, three answers. The wider the spread of fake trends, the harder it is for the real trend to stand out.</p>
+      <div class="trio" id="trio"></div>
+      <p class="cap" id="trioCap"></p>
+      <div class="next"><button class="btn pri" id="lock6">Continue</button></div>
+    </div>
+  </section>
+
+  <section class="step" id="st8">
+    <header><span class="num">8</span><h2>How often does each method cry wolf?</h2><span class="sum"></span></header>
+    <div class="body">
+      <p class="say">The check in step 3 is how you choose a method for one real series. This last step asks a different question: how do the three methods behave in general on series of this kind? It gives each method many series that have <b>no trend at all</b>, and counts how often it wrongly declares the trend real. A test run at the usual 5% level should raise a false alarm about 5 times in 100.</p>
+      <p class="say">This is a simulation study. It is only possible here because we built the data and know there is no trend; it uses the length and noise memory you set in step 1. With real data you cannot run it, which is why the check in step 3 matters.</p>
+      <p><button class="btn pri" id="runFA">Run the experiment</button> <span id="faProg" hidden><progress id="faBar" max="100" value="0"></progress> <span id="faTxt"></span></span></p>
+      <div id="faOut" hidden>
+        <div class="bars" id="faBars"></div>
+        <p class="aimlab"><span style="display:inline-block;border-left:2px dashed #1B2338;height:12px;margin-right:6px;vertical-align:-1px"></span>5%: what a trustworthy test should give</p>
+        <p class="cap" id="faCap" style="max-width:76ch;font-size:15px;margin-top:10px"></p>
+      </div>
+      <div class="next"><button class="btn" id="restart">Start again with a different series</button></div>
+    </div>
+  </section>
+
+  <details class="more">
+    <summary>Words used on this page</summary>
+    <dl>
+      <dt>Monte Carlo</dt><dd>Any method that answers a question by generating many random cases and counting, instead of using a formula. Named after the casino.</dd>
+      <dt>Resampling, bootstrap</dt><dd>Making new series by re-using the data's own values in a new order. Values are drawn with replacement, so one value can be used several times and another not at all. Resampling single points is the simple bootstrap; resampling whole blocks is the block bootstrap.</dd>
+      <dt>Null hypothesis</dt><dd>The dull explanation we try to rule out: here, "there is no real trend, only noise".</dd>
+      <dt>Noise (residuals)</dt><dd>What is left of the data after its line of best fit is subtracted.</dd>
+      <dt>Memory (autocorrelation)</dt><dd>How strongly each value resembles the previous one. Temperatures have it: a warm month tends to follow a warm month. Noise with memory wanders, and a wander can look like a trend.</dd>
+      <dt>Lag</dt><dd>A gap in time. The autocorrelation at lag 3 compares each value with the one 3 steps earlier.</dd>
+      <dt>p-value</dt><dd>The share of fake no-trend series whose trend is at least as steep as the real one, in either direction. Small means chance is a poor explanation. By convention, below 0.05 is called "statistically significant".</dd>
+      <dt>False alarm</dt><dd>Calling a trend real when it is not (a false positive, or Type I error).</dd>
+      <dt>Bias correction</dt><dd>An adjustment for a measurement that is known to come out too high or too low on average. Memory measured from a short record comes out too low, so it is nudged up before use.</dd>
+      <dt>AR(1)</dt><dd>The simplest recipe for noise with memory: each value is a fixed fraction of the previous value plus a fresh random shock.</dd>
+    </dl>
+  </details>
+  <details class="more">
+    <summary>How the calculations are done, and their limits</summary>
+    <ul>
+      <li>The trend is the least-squares line of best fit. The noise is the data minus that line. The true trend from step 1 is never used by the tests, just as it would be unknown in real data.</li>
+      <li>The autocorrelation at lag k is the sum of products of the detrended values k steps apart, divided by the sum of their squares. The shaded range in step 3 is ±1.96 / √n, the range that holds 95% of values when the noise has no memory. The AR(1) curve is the corrected lag-1 memory raised to the power k. The AR(1) question compares lags 2 to 4 with that curve, with an allowance for the extra scatter that memory itself causes. Autocorrelations from a short record are themselves noisy, so treat the check as a guide: with 100 steps it misses weak memory (0.3) about one time in four.</li>
+      <li><b>Resample the points:</b> each fake value is drawn at random from the noise, with replacement.</li>
+      <li><b>Resample in blocks:</b> the noise is cut into consecutive blocks of the chosen length (the last block may be shorter). Whole blocks are drawn at random, with replacement, and joined end to end until the series is full. The suggested block length is twice (1 + r) / (1 − r), where r is the noise's lag-1 autocorrelation, limited to a quarter of the series.</li>
+      <li><b>Simulate the noise:</b> the memory and spread of the noise are measured, then new AR(1) noise is generated with those values. Memory measured from a short, detrended record is biased low, so the measured value r is corrected to (n r + 1) / (n − 4) before use; step 5 shows both numbers. For example, with a true memory of 0.6 the measured value averages 0.50 for 50 steps and 0.55 for 100 steps; after correction it averages 0.56 and 0.58. Without the correction the fake series wander too little and the test raises more false alarms.</li>
+      <li>The suggested block length uses the uncorrected memory, doubled as a safety margin.</li>
+      <li>Each test uses 1,000 fake series. The p-value is (number of fake trends at least as steep as the real one + 1) / (1,000 + 1), so it can never be exactly zero.</li>
+      <li>The experiment in step 8 uses 200 no-trend series and 300 fake series per test, to keep it quick. Its percentages are uncertain by about ±3 points, and differ a little from run to run.</li>
+      <li>No method is exact for short series with strong memory. Even the better two raise more than 5% false alarms there, because a short record cannot tell slow wandering from a trend. Longer records help.</li>
+      <li>The data here really are AR(1) noise, which flatters the "simulate" method. Real noise can have longer memory or cycles that an AR(1) recipe misses; resampling in blocks makes fewer assumptions.</li>
+    </ul>
+  </details>
+</main>
+<div id="tip" role="tooltip"></div>
+<div id="pop" role="dialog" aria-label="Explanation" hidden></div>
+<script>
+/* ===== statistics core (also run by tests/check.js in Node) ===== */
+const MC = (() => {
+  // seeded random numbers (mulberry32) and normal deviates (Box-Muller)
+  function rng(seed) { let s = seed >>> 0; return () => { let t = s += 0x6D2B79F5; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function randn(r) { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+  // noise with memory: e[t] = phi e[t-1] + shock, scaled so the series has standard deviation sd whatever phi is
+  function ar1(n, sd, phi, r) { const e = new Float64Array(n), k = Math.sqrt(1 - phi * phi); let p = randn(r) * sd; for (let t = 0; t < n; t++) { if (t) p = phi * p + k * sd * randn(r); e[t] = p; } return e; }
+  function makeSeries(n, sd, trend, phi, seed) { const e = ar1(n, sd, phi, rng(seed)), y = new Float64Array(n); for (let t = 0; t < n; t++) y[t] = trend * t + e[t]; return y; }
+  // least-squares line through y[0..n-1] against t = 0..n-1
+  function fit(y) { const n = y.length, xm = (n - 1) / 2; let ym = 0; for (let i = 0; i < n; i++) ym += y[i]; ym /= n; let sxy = 0; for (let i = 0; i < n; i++) sxy += (i - xm) * (y[i] - ym); const slope = sxy / (n * (n * n - 1) / 12); return { slope, intercept: ym - slope * xm }; }
+  function slopeOf(y) { const n = y.length, xm = (n - 1) / 2; let sxy = 0; for (let i = 0; i < n; i++) sxy += (i - xm) * y[i]; return sxy / (n * (n * n - 1) / 12); }
+  function residuals(y, f) { const e = new Float64Array(y.length); for (let i = 0; i < y.length; i++) e[i] = y[i] - (f.intercept + f.slope * i); return e; }
+  function sdOf(a) { let m = 0; for (const v of a) m += v; m /= a.length; let s = 0; for (const v of a) s += (v - m) * (v - m); return Math.sqrt(s / (a.length - 1)); }
+  // autocorrelation at lag k
+  function acf(a, k) { const n = a.length; let m = 0; for (const v of a) m += v; m /= n; let d = 0, c = 0; for (let i = 0; i < n; i++) d += (a[i] - m) * (a[i] - m); for (let i = 0; i < n - k; i++) c += (a[i] - m) * (a[i + k] - m); return d ? c / d : 0; }
+  // rule of thumb: twice the number of steps the noise takes to "forget" itself, (1 + r1) / (1 - r1)
+  function suggestBlock(e) { const r1 = Math.max(0, Math.min(0.95, acf(e, 1))); return Math.max(1, Math.min(Math.floor(e.length / 4), Math.round(2 * (1 + r1) / (1 - r1)))); }
+
+  /* Three ways to make one fake no-trend series from the residuals e.
+     Each returns { y, src } where src[i] is the original position of point i (or null for simulated noise). */
+  function shufflePoints(e, r) { const n = e.length, y = new Float64Array(n), src = new Int32Array(n); for (let i = 0; i < n; i++) { const j = Math.floor(r() * n); y[i] = e[j]; src[i] = j; } return { y, src }; }
+  // the noise is cut into fixed blocks of L neighbouring values (the last may be shorter); whole blocks are drawn at random and joined
+  function shuffleBlocks(e, L, r) { const n = e.length, y = new Float64Array(n), src = new Int32Array(n); L = Math.max(1, Math.min(n, L)); const nb = Math.ceil(n / L); let i = 0; while (i < n) { const s = Math.floor(r() * nb) * L; for (let k = 0; k < L && s + k < n && i < n; k++, i++) { y[i] = e[s + k]; src[i] = s + k; } } return { y, src }; }
+  // memory measured from a short, detrended series comes out a little low; (n r1 + 1) / (n - 4) is the usual correction
+  function noiseModel(e) { const n = e.length, r1 = acf(e, 1); return { phi: Math.max(-0.98, Math.min(0.98, (n * r1 + 1) / (n - 4))), raw: r1, sd: sdOf(e) }; }
+  function simulate(model, n, r) { return { y: ar1(n, model.sd, model.phi, r), src: null }; }
+  function fake(method, e, opt, r) { return method === 'points' ? shufflePoints(e, r) : method === 'blocks' ? shuffleBlocks(e, opt.block, r) : simulate(opt.model, e.length, r); }
+
+  /* Check the noise for memory. band: range of autocorrelation expected for memoryless noise (95%).
+     ar1ok: do lags 2 to 4 follow the AR(1) prediction phi^k, allowing for the extra scatter that memory itself causes (Bartlett's formula)? */
+  function memoryCheck(e) { const n = e.length, m = noiseModel(e), band = 1.96 / Math.sqrt(n), K = Math.max(6, Math.min(20, Math.floor(n / 4))), r = []; for (let k = 1; k <= K; k++) r.push(acf(e, k));
+    const memory = r[0] > band; let lagIn = r.findIndex(v => v <= band) + 1; if (lagIn === 0) lagIn = K + 1;
+    let s = 0; for (let k = 1; k <= 3; k++) s += Math.pow(m.phi, 2 * k); const tol = band * Math.sqrt(1 + 2 * s) * 1.15; let dev = 0; for (let k = 2; k <= 4; k++) dev = Math.max(dev, Math.abs(r[k - 1] - Math.pow(m.phi, k)));
+    return { r, band, K, memory, lagIn, ar1ok: memory && dev <= tol }; }
+  // two-sided p-value: share of fake trends at least as steep as the real one (either direction)
+  function pValue(fakes, obs) { let c = 0; const a = Math.abs(obs); for (const v of fakes) if (Math.abs(v) >= a) c++; return (c + 1) / (fakes.length + 1); }
+  function runTest(method, y, N, r, opt) { const f = fit(y), e = residuals(y, f); opt = opt || {}; const o = { block: opt.block || suggestBlock(e), model: noiseModel(e) }; const s = new Float64Array(N); for (let k = 0; k < N; k++) s[k] = slopeOf(fake(method, e, o, r).y); return { slope: f.slope, slopes: s, p: pValue(s, f.slope) }; }
+  return { rng, randn, ar1, makeSeries, fit, slopeOf, residuals, sdOf, acf, suggestBlock, shufflePoints, shuffleBlocks, noiseModel, simulate, fake, memoryCheck, pValue, runTest };
+})();
+if (typeof module !== 'undefined') module.exports = MC;
+/* ===== end core ===== */
+
+/* ===== interface ===== */
+(() => {
+  const $ = s => document.querySelector(s), $$ = s => Array.from(document.querySelectorAll(s));
+  const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const k in (attrs || {})) { const v = attrs[k]; if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v != null && v !== false) e.setAttribute(k, v); } kids.flat().forEach(k => k != null && e.append(k.nodeType ? k : document.createTextNode(k))); return e; };
+  const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const INK = '#1B2338', INK2 = '#4A5470', MUTED = '#6C7690', GRID = '#E6EAF2', AXIS = '#C3CADB', FITC = '#C2185B', THREAD = '#B9C1D4';
+  const METHODS = {
+    points: { c: '#2a78d6', dark: '#174a86', name: 'Resample the points', tech: 'simple bootstrap', how: 'Draw values, with replacement, from the detrended time series, one at a time. Any memory in the noise is destroyed.' },
+    blocks: { c: '#eb6834', dark: '#96360f', name: 'Resample in blocks', tech: 'block bootstrap', how: 'Cut the detrended time series into blocks of neighbouring values, then draw whole blocks, with replacement, keeping each block intact. Memory survives inside each block.' },
+    model: { c: '#1baf7a', dark: '#0d6646', name: 'Simulate the noise', tech: 'AR(1) model, a parametric test', how: 'Measure the noise\'s size and memory, then generate synthetic noise using an autoregressive AR(1) model.' }
+  };
+  const AR_TEXT = '<b>Autoregressive model, AR(1)</b>"Autoregressive" means each value is predicted from the values before it. In an AR(1) model only the one previous value is used:<br><br><i>value now = memory \u00D7 previous value + a random shock</i><br><br>The memory is a number between 0 and 1. At 0 every value is independent. Near 1 each value stays close to the last, so the series wanders slowly. To fit the model, the memory and the size of the noise are measured from the data. It is the simplest model of noise with memory, and it is widely used for climate records.';
+  const AR_INFO = ' <button type="button" class="info" data-info="ar" aria-label="What is an autoregressive model?">i</button>';
+  const ORDER = ['points', 'blocks', 'model'], NFAKE = 1000, BYHAND = 3;
+  const STAGES = ['Make a series', 'Remove the trend', 'Check for memory', 'Choose a method', 'Build fake series', 'Compare with the real trend', 'Compare methods', 'False alarms'], NST = STAGES.length;
+  const sgn = (v, d) => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(d), f4 = v => sgn(v, 4), pf = p => p < 0.001 ? '< 0.001' : p < 0.01 ? p.toFixed(3) : p.toFixed(2);
+  // a distinct colour for each point (or each block), so it can be followed when shuffled
+  const hue = i => `hsl(${(i * 137.508) % 360},68%,${i % 2 ? 44 : 54}%)`;
+
+  /* ---------- state ---------- */
+  const P = { n: 100, tr: 0.012, sd: 1, phi: 0.5, seed: 20261128 };
+  let y, fitr, e, r1, model, block, method = 'points', stage = 1, detrended = false, T = {}, anim = null, busy = false;
+  const fresh = () => ({ slopes: [], last: null, revealed: false, p: null });
+  const done = m => T[m].revealed, allDone = () => ORDER.every(done);
+  function rebuild() { // a new series: everything downstream starts again
+    y = MC.makeSeries(P.n, P.sd, P.tr, P.phi, P.seed); fitr = MC.fit(y); e = MC.residuals(y, fitr); r1 = MC.acf(e, 1); model = MC.noiseModel(e); block = MC.suggestBlock(e);
+    detrended = false; T = { points: fresh(), blocks: fresh(), model: fresh() }; method = 'points'; anim = null; busy = false; faRun++; $('#faOut').hidden = true; $('#faProg').hidden = true; $('#runFA').disabled = false; $('#runFA').textContent = 'Run the experiment';
+  }
+  const opts = () => ({ block, model });
+  const newRng = () => MC.rng(Math.floor(Math.random() * 4294967296));
+  const colOf = i => method === 'blocks' ? hue(Math.floor(i / block)) : hue(i);
+
+  /* ---------- canvas helpers ---------- */
+  function prep(cv) { const dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return null; if (cv.width !== Math.round(W * dpr)) cv.width = Math.round(W * dpr); if (cv.height !== Math.round(H * dpr)) cv.height = Math.round(H * dpr); const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.font = '12px ' + getComputedStyle(document.body).fontFamily; return { c, W, H }; }
+  function ticks(a, b, n) { const sp = (b - a) || 1, s0 = sp / n, mag = Math.pow(10, Math.floor(Math.log10(s0))), nm = s0 / mag, st = (nm < 1.5 ? 1 : nm < 3 ? 2 : nm < 7 ? 5 : 10) * mag, t = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + st * 1e-6; v += st) t.push(Math.abs(v) < st * 1e-9 ? 0 : v); t.step = st; return t; }
+  const tf = (v, st) => v.toFixed(Math.max(0, Math.min(4, -Math.floor(Math.log10(st) + 1e-9))));
+  function axes(g, o) {
+    const { c, W, H } = g, m = Object.assign({ l: 54, r: 12, t: 10, b: 38 }, o.m), pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const X = v => m.l + (v - o.x0) / (o.x1 - o.x0) * pw, Y = v => m.t + (1 - (v - o.y0) / (o.y1 - o.y0)) * ph;
+    const yt = ticks(o.y0, o.y1, 4), xt = ticks(o.x0, o.x1, o.xn || 5);
+    c.lineWidth = 1; c.textBaseline = 'middle'; c.textAlign = 'right';
+    yt.forEach(v => { const yy = Math.round(Y(v)) + .5; c.strokeStyle = GRID; c.beginPath(); c.moveTo(m.l, yy); c.lineTo(W - m.r, yy); c.stroke(); c.fillStyle = MUTED; c.fillText(tf(v, yt.step), m.l - 6, yy); });
+    c.textBaseline = 'top'; c.textAlign = 'center'; xt.forEach(v => { c.fillStyle = MUTED; c.fillText(tf(v, xt.step), X(v), H - m.b + 5); });
+    c.strokeStyle = AXIS; c.beginPath(); c.moveTo(m.l + .5, m.t); c.lineTo(m.l + .5, H - m.b + .5); c.lineTo(W - m.r, H - m.b + .5); c.stroke();
+    if (o.zero && o.y0 < 0 && o.y1 > 0) { const yy = Math.round(Y(0)) + .5; c.strokeStyle = AXIS; c.beginPath(); c.moveTo(m.l, yy); c.lineTo(W - m.r, yy); c.stroke(); }
+    c.fillStyle = INK2; if (o.xLabel) c.fillText(o.xLabel, m.l + pw / 2, H - 17);
+    if (o.yLabel) { c.save(); c.translate(12, m.t + ph / 2); c.rotate(-Math.PI / 2); c.textBaseline = 'middle'; c.fillText(o.yLabel, 0, 0); c.restore(); }
+    return { X, Y, m, pw, ph, xInv: px => o.x0 + (px - m.l) / pw * (o.x1 - o.x0) };
+  }
+  const line = (c, n, fx, fy, col, w, dash) => { c.strokeStyle = col; c.lineWidth = w; c.lineJoin = 'round'; c.setLineDash(dash || []); c.beginPath(); for (let i = 0; i < n; i++) i ? c.lineTo(fx(i), fy(i)) : c.moveTo(fx(i), fy(i)); c.stroke(); c.setLineDash([]); };
+  const yRange = (a, pad) => { let lo = Infinity, hi = -Infinity; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } const p = (hi - lo || 1) * (pad || 0.08); return [lo - p, hi + p]; };
+  const haloText = (c, t, x, yy, col, align, base) => { c.textAlign = align || 'left'; c.textBaseline = base || 'middle'; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeText(t, x, yy); c.fillStyle = col || INK; c.fillText(t, x, yy); };
+  const maxAbs = a => { let m = 0; for (const v of a) if (Math.abs(v) > m) m = Math.abs(v); return m; };
+
+  /* ---------- step 1 chart ---------- */
+  let map1 = null, hov1 = null;
+  function drawSeries() {
+    const g = prep($('#cSeries')); if (!g) return; const n = P.n, [lo, hi] = yRange(y), a = axes(g, { x0: 0, x1: n - 1, y0: lo, y1: hi, xLabel: 'time step', yLabel: 'value', zero: true }), c = g.c; map1 = a;
+    line(c, n, i => a.X(i), i => a.Y(y[i]), INK, 1.8);
+    line(c, 2, i => a.X(i * (n - 1)), i => a.Y(fitr.intercept + fitr.slope * i * (n - 1)), FITC, 2.2, [7, 5]);
+    if (hov1 != null) { c.fillStyle = INK; c.beginPath(); c.arc(a.X(hov1), a.Y(y[hov1]), 4, 0, 7); c.fill(); }
+    const tot = fitr.slope * (n - 1);
+    $('#fitCap').innerHTML = `The line of best fit ${fitr.slope >= 0 ? 'rises' : 'falls'} by <b>${Math.abs(fitr.slope).toFixed(4)} per step</b> (${Math.abs(tot).toFixed(2)} over the whole series). ` +
+      (P.tr === 0 ? 'You built in <b>no trend</b>, so this slope is pure chance.' : `You built in ${sgn(P.tr, 3)} per step; the fitted slope differs because of the noise.`);
+  }
+
+  /* ---------- step 2 chart: tilt the trend flat ---------- */
+  function drawDet() {
+    const g = prep($('#cDet')); if (!g) return; const c = g.c, n = P.n, now = performance.now(); let k = detrended ? 1 : 0; if (anim && anim.kind === 'detrend') k = Math.min(1, (now - anim.t0) / anim.dur);
+    const kk = k * k * (3 - 2 * k), R = maxAbs(e) * 1.12, [dlo, dhi] = yRange(y);
+    const a = axes(g, { x0: 0, x1: n - 1, y0: dlo + (-R - dlo) * kk, y1: dhi + (R - dhi) * kk, xLabel: 'time step', yLabel: k >= 1 ? 'noise (trend removed)' : 'value', zero: true });
+    line(c, n, i => a.X(i), i => a.Y(y[i] - kk * (fitr.intercept + fitr.slope * i)), INK, 1.8);
+    line(c, 2, i => a.X(i * (n - 1)), i => a.Y((1 - kk) * (fitr.intercept + fitr.slope * i * (n - 1))), FITC, 2.2, [7, 5]);
+  }
+
+  /* ---------- step 3: autocorrelation check ---------- */
+  function diag() {
+    const { r, band, K, memory, lagIn, ar1ok } = MC.memoryCheck(e), rec = !memory ? ['points'] : ar1ok ? ['blocks', 'model'] : ['blocks'];
+    const short = !memory ? 'No clear memory, so resampling points is adequate.' : ar1ok ? `Memory lasting about ${lagIn - 1} step${lagIn - 1 === 1 ? '' : 's'}, of the AR(1) kind: use blocks or the AR(1) model, not single points.` : `Memory lasting about ${lagIn - 1} steps that an AR(1) model does not describe well: use blocks.`;
+    return { r, band, K, memory, lagIn, ar1ok, rec, short };
+  }
+  let acfMap = null, hovA = null;
+  function drawAcf() {
+    const g = prep($('#cAcf')); if (!g) return; const c = g.c, d = diag(), lo = Math.min(-0.3, Math.min(...d.r) - 0.08), a = axes(g, { x0: 0.3, x1: d.K + 0.7, y0: lo, y1: 1, xLabel: 'lag (time steps apart)', yLabel: 'autocorrelation', zero: true, xn: Math.min(d.K, 10) }); acfMap = a;
+    c.fillStyle = '#DDE2EE'; c.fillRect(a.m.l + 1, a.Y(d.band), a.pw - 1, a.Y(-d.band) - a.Y(d.band));
+    const bw = Math.min(26, a.pw / d.K * 0.62);
+    d.r.forEach((v, i) => { const x = a.X(i + 1), y0 = a.Y(0), y1 = a.Y(v); c.fillStyle = Math.abs(v) > d.band ? '#3C4279' : '#9AA1C4'; c.fillRect(x - bw / 2, Math.min(y0, y1), bw, Math.abs(y1 - y0)); if (hovA === i) { c.strokeStyle = INK; c.lineWidth = 2; c.strokeRect(x - bw / 2, Math.min(y0, y1), bw, Math.abs(y1 - y0)); } });
+    c.strokeStyle = METHODS.model.c; c.lineWidth = 2.2; c.setLineDash([6, 4]); c.beginPath(); for (let k = 1; k <= d.K; k += 0.25) { const x = a.X(k), yy = a.Y(Math.pow(Math.max(0, model.phi), k)); k === 1 ? c.moveTo(x, yy) : c.lineTo(x, yy); } c.stroke(); c.setLineDash([]);
+    c.fillStyle = METHODS.model.c; for (let k = 1; k <= d.K; k++) { c.beginPath(); c.arc(a.X(k), a.Y(Math.pow(Math.max(0, model.phi), k)), 3, 0, 7); c.fill(); }
+  }
+  function renderAcf() {
+    drawAcf(); const d = diag(), n1 = d.lagIn - 1, sug = MC.suggestBlock(e);
+    let h = '<h3>Reading the chart</h3><ul>';
+    h += `<li><b>Is there memory?</b> The first bar is ${d.r[0].toFixed(2)}. ` + (d.memory ? `That is outside the shaded range (\u00B1${d.band.toFixed(2)}), so <b>yes</b>: neighbouring values are alike.` : `That is inside the shaded range (\u00B1${d.band.toFixed(2)}), so there is <b>no clear memory</b>: the values look independent of one another.`) + '</li>';
+    if (d.memory) { h += `<li><b>How long does it last?</b> The bars stay above the shaded range for ${n1} lag${n1 === 1 ? '' : 's'}, so values more than about ${n1} step${n1 === 1 ? '' : 's'} apart are no longer clearly related.</li>`;
+      h += `<li><b>Does it fade the way an AR(1) model predicts?</b> ` + (d.ar1ok ? 'Over the first few lags the bars follow the dashed curve about as closely as chance allows, so <b>yes</b>: a simple AR(1) model describes this noise.' : 'Over the first few lags the bars depart from the dashed curve by more than chance allows, so <b>not well</b>: this noise is more complicated than a simple AR(1) model.') + '</li>'; }
+    h += '</ul><h3>What that means for the test</h3>';
+    h += !d.memory ? '<p>Any of the three methods is sound here. <b>Resampling points</b> is the simplest and is enough.</p>'
+      : `<p><b>Resampling single points is not appropriate</b>: it would destroy memory that is clearly there, and make the trend look more significant than it is.</p><p>` + (d.ar1ok ? `Use <b>blocks</b> or the <b>AR(1) model</b>. ` : `Use <b>blocks</b>, which make no assumption about the form of the memory. `) + `Blocks need to be longer than the memory, so more than ${n1} step${n1 === 1 ? '' : 's'} here; step 5 will suggest ${sug}.</p>`;
+    h += `<p style="color:var(--ink2);font-size:13.5px;margin-top:8px">A caution: autocorrelations measured from only ${P.n} values are themselves uncertain. Treat this as a guide. You can still try any method next, and see what goes wrong with a poor choice.</p>`;
+    $('#acfRead').innerHTML = h;
+  }
+
+  /* ---------- step 4 chart: the noise, then each fake series ---------- */
+  let workMap = null, hov2 = null;
+  function drawWork() {
+    const g = prep($('#cWork')); if (!g) return; const c = g.c, n = P.n, t = T[method], M = METHODS[method], now = performance.now();
+    const fMax = t.last ? maxAbs(t.last.y) : 0, R = Math.max(maxAbs(e), fMax) * 1.12;
+    const a = axes(g, { x0: 0, x1: n - 1, y0: -R, y1: R, xLabel: 'time step', yLabel: t.last ? 'fake series' : 'noise (trend removed)', zero: true }); workMap = a; workMap.mode = null;
+    const rad = n > 180 ? 2.6 : n > 90 ? 3.4 : 4.2, coloured = method !== 'model';
+    // draws a series with coloured points; in block mode, segments inside a block take the block's colour
+    const draw = (val, src, xOf, full) => {
+      if (full) { line(c, n, i => a.X(i), i => a.Y(val[i]), coloured ? THREAD : M.c, coloured ? 1 : 1.7);
+        if (method === 'blocks') { c.lineWidth = 2.2; for (let i = 1; i < n; i++) if (src(i) === src(i - 1) + 1 && Math.floor(src(i) / block) === Math.floor(src(i - 1) / block)) { c.strokeStyle = colOf(src(i)); c.beginPath(); c.moveTo(a.X(i - 1), a.Y(val[i - 1])); c.lineTo(a.X(i), a.Y(val[i])); c.stroke(); } } }
+      if (coloured) for (let i = 0; i < n; i++) { c.fillStyle = colOf(src(i)); c.beginPath(); c.arc(xOf(i), a.Y(val[i]), rad, 0, 7); c.fill(); }
+    };
+    if (!t.last) { draw(e, i => i, i => a.X(i), true); workMap.mode = 'resid';
+      if (hov2 != null) { c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.arc(a.X(hov2), a.Y(e[hov2]), rad + 2, 0, 7); c.stroke(); } return; }
+    const F = t.last; let q = 1; if (anim && anim.kind === 'fake') q = Math.min(1, (now - anim.t0) / anim.dur); const qe = q * q * (3 - 2 * q);
+    if (F.src) draw(F.y, i => F.src[i], i => a.X(F.src[i] + (i - F.src[i]) * qe), q >= 1);
+    else line(c, Math.max(2, Math.round(n * q)), i => a.X(i), i => a.Y(F.y[i]), M.c, 1.7);
+    if (q >= 1) { const ff = MC.fit(F.y); line(c, 2, i => a.X(i * (n - 1)), i => a.Y(ff.intercept + ff.slope * i * (n - 1)), INK, 2.6);
+      haloText(c, `trend of this fake series: ${f4(ff.slope)} per step`, a.X(0) + 6, a.m.t + 10, INK); workMap.mode = 'fake';
+      if (hov2 != null) { c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.arc(a.X(hov2), a.Y(F.y[hov2]), rad + 2, 0, 7); c.stroke(); } }
+  }
+  function workKey() {
+    const k = $('#workKey'), t = T[method], M = METHODS[method], dots = n => Array.from({ length: n }, (_, i) => `<i class="dot" style="background:${hue(i * 3)};margin-right:2px"></i>`).join('');
+    const trend = t.last ? `<span><i style="border-color:${INK}"></i>line of best fit of this fake series</span>` : '';
+    k.innerHTML = method === 'points' ? `<span>${dots(4)}&nbsp;every noise value has its own colour, so you can see where it ends up</span>${trend}`
+      : method === 'blocks' ? `<span>${dots(4)}&nbsp;each block of ${block} neighbouring values has one colour</span>${trend}`
+        : `<span><i style="border-color:${M.c}"></i>${t.last ? 'newly simulated noise' : 'the noise'}</span>${trend}`;
+  }
+
+  /* ---------- histograms ---------- */
+  const NB = 31;
+  const w0 = () => 4 * MC.sdOf(e) / Math.sqrt(P.n * (P.n * P.n - 1) / 12) * Math.sqrt((1 + Math.max(0, r1)) / (1 - Math.max(0, Math.min(0.9, r1))));
+  function drawHist(cv, m, o) { // o: W, count, reveal, small, hover, latest
+    const g = prep(cv); if (!g) return null; const t = T[m], M = METHODS[m], c = g.c, count = o.count == null ? t.slopes.length : o.count, W = o.W, bw = 2 * W / NB, bins = new Array(NB).fill(0);
+    for (let i = 0; i < count; i++) { const j = Math.floor((t.slopes[i] + W) / bw); if (j >= 0 && j < NB) bins[j]++; }
+    const top = Math.max(5, ...bins) * 1.12, a = axes(g, { x0: -W, x1: W, y0: 0, y1: top, xLabel: o.small ? 'trend of fake series' : 'trend of each fake series (per step)', yLabel: o.small ? null : 'number of fake series', xn: o.small ? 3 : 5, m: o.small ? { l: 34, b: 36 } : null });
+    const obs = fitr.slope, A = Math.abs(obs);
+    bins.forEach((v, j) => { if (!v) return; const x0 = a.X(-W + j * bw) + 1, x1 = a.X(-W + (j + 1) * bw) - 1, yy = a.Y(v), mid = -W + (j + .5) * bw;
+      c.fillStyle = o.reveal && Math.abs(mid) >= A ? M.dark : M.c; const r = Math.min(3, (x1 - x0) / 2); c.beginPath(); c.moveTo(x0, a.Y(0)); c.lineTo(x0, yy + r); c.quadraticCurveTo(x0, yy, x0 + r, yy); c.lineTo(x1 - r, yy); c.quadraticCurveTo(x1, yy, x1, yy + r); c.lineTo(x1, a.Y(0)); c.closePath(); c.fill();
+      if (o.hover === j) { c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); } });
+    if (!count) { c.fillStyle = MUTED; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(o.small ? 'not run yet' : 'Each fake series will add one count here', a.m.l + a.pw / 2, a.m.t + a.ph / 2); }
+    if (o.latest != null && !o.reveal) { const x = a.X(o.latest), yb = a.Y(0); c.fillStyle = INK; c.beginPath(); c.moveTo(x, yb - 1); c.lineTo(x - 6, yb + 9); c.lineTo(x + 6, yb + 9); c.closePath(); c.fill(); }
+    if (o.reveal) { [obs, -obs].forEach((v, i) => { const x = Math.round(a.X(v)) + .5; c.strokeStyle = INK; c.lineWidth = i ? 1 : 2.4; c.setLineDash(i ? [4, 4] : []); c.beginPath(); c.moveTo(x, a.m.t); c.lineTo(x, a.Y(0)); c.stroke(); c.setLineDash([]); });
+      const right = obs >= 0, inside = A / W > 0.6, toRight = right !== inside; haloText(c, o.small ? 'real' : 'real trend', a.X(obs) + (toRight ? 6 : -6), a.m.t + 8, INK, toRight ? 'left' : 'right'); }
+    return { a, bins, bw, W };
+  }
+  const hist = { cHist: { map: null, hov: null }, cHist5: { map: null, hov: null } };
+  const mainW = () => { const t = T[method]; return Math.max(w0(), maxAbs(t.slopes) * 1.1, t.revealed ? Math.abs(fitr.slope) * 1.18 : 0); };
+  function drawHist4() { const t = T[method], n = t.slopes.length, shown = anim && anim.kind === 'many' ? anim.shown : n;
+    hist.cHist.map = drawHist($('#cHist'), method, { W: mainW(), count: shown, hover: hist.cHist.hov, latest: n && n < NFAKE ? t.slopes[n - 1] : null });
+    $('#histCap').innerHTML = !n ? 'Empty for now.' : `<b>${shown.toLocaleString()}</b> fake series so far.` + (n < NFAKE ? ' The triangle marks the latest one.' : ''); }
+  function drawHist5() { const t = T[method]; hist.cHist5.map = drawHist($('#cHist5'), method, { W: mainW(), reveal: t.revealed, hover: hist.cHist5.hov });
+    $('#histCap5').innerHTML = t.revealed ? 'Solid line: the real trend. Dashed line: a trend of the same size in the other direction. Dark bars lie beyond those lines: fake trends at least as steep as the real one. Their share is the p-value.' : `Trends of the ${NFAKE.toLocaleString()} fake series.`; }
+
+  /* ---------- stage rendering ---------- */
+  const btn = (host, label, fn, pri, dis) => { const b = el('button', { class: 'btn' + (pri ? ' pri' : ''), onclick: fn, disabled: busy || dis ? '' : null }, label); host.append(b); return b; };
+  function go(s) { stage = s; hideTip(); render(); const node = $('#st' + s); requestAnimationFrame(() => node.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' })); }
+  function render() {
+    const sums = {
+      1: `${P.n} steps, noise size ${P.sd.toFixed(1)}, noise memory ${P.phi.toFixed(2)}. Line of best fit: <b>${f4(fitr.slope)} per step</b>.`,
+      2: 'Done. What is left is the noise.', 3: diag().short, 4: `Method: <b>${METHODS[method].name}</b>.`,
+      5: T[method].slopes.length ? `${NFAKE.toLocaleString()} fake series made. Typical fake trend: \u00B1${MC.sdOf(T[method].slopes).toFixed(4)} per step.` : '',
+      6: ORDER.filter(done).map(m => `${METHODS[m].name}: p = ${pf(T[m].p)}`).join('; ') + '.', 7: 'Compared.', 8: ''
+    };
+    for (let i = 1; i <= NST; i++) { const s = $('#st' + i), st = i < stage ? 'done' : i === stage ? 'active' : 'locked'; s.classList.remove('done', 'active', 'locked'); s.classList.add(st); s.querySelector('.sum').innerHTML = st === 'done' ? sums[i] : ''; s.querySelector('.num').textContent = st === 'done' ? '✓' : i; }
+    const rail = $('#rail'); rail.innerHTML = ''; STAGES.forEach((name, i) => rail.append(el('li', { class: i + 1 < stage ? 'done' : i + 1 === stage ? 'active' : '', 'aria-current': i + 1 === stage ? 'step' : null }, el('b', {}, i + 1 < stage ? '✓' : String(i + 1)), name)));
+    ({ 1: render1, 2: render2, 3: renderAcf, 4: render3, 5: render4, 6: render5, 7: render6, 8: () => {} })[stage]();
+  }
+  function render1() { drawSeries(); }
+  function render2() {
+    const a = $('#acts2'); a.innerHTML = ''; drawDet();
+    $('#key2').innerHTML = `<span><i style="border-color:${INK}"></i>${detrended && !busy ? 'the noise' : 'the data'}</span><span><i class="dash" style="border-color:${FITC}"></i>line of best fit${detrended && !busy ? ', now flat' : ''}</span>`;
+    if (!detrended) { $('#say2').innerHTML = `The line of best fit ${fitr.slope >= 0 ? 'rises' : 'falls'} by <b>${Math.abs(fitr.slope).toFixed(4)} per step</b>. That is the trend we want to test. To find out what chance alone can do, first remove the linear trend from the data.`; btn(a, 'Remove the trend', doDetrend, true); }
+    else { $('#say2').innerHTML = 'What remains is the <b>noise</b>: the same ups and downs as the data, with no trend at all. The fake series will be built from this.'; btn(a, 'Continue', () => go(3), true); }
+  }
+  function render3() {
+    const host = $('#methods'), rec = diag().rec; host.innerHTML = ''; if (done(method)) method = rec.find(m => !done(m)) || ORDER.find(m => !done(m)) || method;
+    ORDER.forEach(m => { const M = METHODS[m], d = done(m); host.append(el('button', { class: 'method', style: `--c:${M.c}`, 'aria-pressed': m === method, disabled: d ? '' : null, onclick: () => { method = m; render3(); } }, el('b', {}, M.name), el('span', {}, M.how), el('em', {}, 'Also called: ' + M.tech), rec.includes(m) ? el('span', { class: 'rec' }, 'suits this noise (step 3)') : null, d ? el('span', { class: 'done' }, 'done, p = ' + pf(T[m].p)) : null)); });
+    $('#lock3').textContent = 'Use "' + METHODS[method].name + '"';
+  }
+  function render4() {
+    const t = T[method], k = t.slopes.length, acts = $('#acts'), txt = $('#nowText'), M = METHODS[method]; acts.innerHTML = '';
+    if (k === 0) { txt.innerHTML = method === 'points' ? 'This is the detrended time series (the noise), with every value given its own colour. Make a fake series by drawing values from it at random, with replacement, one for each time step. Because each value is put back after it is drawn, some will be picked more than once and some not at all.' : method === 'blocks' ? `This is the detrended time series (the noise), cut into blocks of ${block} neighbouring values, each with its own colour. Make a fake series by drawing whole blocks at random, with replacement, and joining them end to end. Each block stays intact, so a block can appear more than once or not at all. You can change the block length below.` : 'This is the detrended time series (the noise). Its size and memory have been measured (see below). Make a fake series by generating synthetic noise with that size and memory, using an autoregressive AR(1) model.' + AR_INFO; btn(acts, 'Make a fake series', doOne, true); }
+    else if (k < BYHAND) { txt.innerHTML = `Fake series ${k} of ${BYHAND} by hand. It has no real trend, yet its line of best fit is not flat: that slope is what chance produced this time, and it adds one count to the histogram. Make another and see how much the slope changes.`; btn(acts, 'Make another', doOne, true); }
+    else if (k < NFAKE) { txt.innerHTML = `Every fake series gives a different trend, some up, some down. To see the full range that chance can produce, we need many more than ${k}. Let the computer make the rest.`; btn(acts, 'Make another', doOne); btn(acts, `Make ${NFAKE.toLocaleString()}`, doMany, true); }
+    else { txt.innerHTML = `The histogram now shows the trends of ${NFAKE.toLocaleString()} fake series with no real trend. Most are close to zero; a few are quite steep. This is what chance alone can do.`; btn(acts, 'Continue', () => go(6), true); }
+    const x = $('#extra'); x.hidden = true; x.innerHTML = '';
+    if (method === 'blocks') { x.hidden = false; const locked = k > 0;
+      x.append(el('div', { class: 'row' }, el('label', { for: 'blk' }, 'Block length', el('output', { id: 'blkv' }, block + ' steps')), el('input', { type: 'range', id: 'blk', min: 1, max: Math.max(2, Math.floor(P.n / 3)), step: 1, value: block, disabled: locked ? '' : null, oninput: ev => { block = +ev.target.value; $('#blkv').textContent = block + ' steps'; drawWork(); workKey(); } }),
+        el('small', {}, locked ? 'Fixed once the first fake series is made.' : `Suggested: ${MC.suggestBlock(e)}. Blocks should be longer than the noise's memory, but short enough that there are many to draw from. A length of 1 is the same as resampling points.`))); }
+    if (method === 'model') { x.hidden = false;
+      x.innerHTML = `<b>The AR(1) recipe measured from this noise</b>${AR_INFO}<br>Size (standard deviation): <b>${model.sd.toFixed(2)}</b><br>Memory as measured: <b>${model.raw.toFixed(2)}</b><br>Memory after correction: <b>${model.phi.toFixed(2)}</b>, which is the value used to make the fake series` +
+        `<p style="margin-top:8px"><b>Why correct it?</b> Memory measured from a short record comes out too low. The average and the line of best fit were both drawn through these same points, which makes neighbouring values look less alike than they really are. Good practice is to adjust for this. The usual adjustment is (n × r + 1) / (n − 4), where r is the measured memory and n the number of steps. Here, to three decimal places, that is (${P.n} × ${model.raw.toFixed(3)} + 1) / (${P.n} − 4) = ${model.phi.toFixed(3)}. The shorter the series, the bigger the adjustment.</p>` +
+        `<p style="margin-top:8px">For comparison, you set a size of ${P.sd.toFixed(1)} and a memory of ${P.phi.toFixed(2)} in step 1. The test never sees those; it only has the measured values.</p>`; }
+    workKey(); drawWork(); drawHist4();
+  }
+  function render5() {
+    const t = T[method], a = $('#acts5'), v = $('#verdict'); a.innerHTML = ''; drawHist5();
+    if (!t.revealed) { v.hidden = true; $('#say5').innerHTML = `The real trend is <b>${f4(fitr.slope)} per step</b>. Before you look, decide: would that sit out in the tail of this histogram, or in the middle of the pile?`; btn(a, 'Show the real trend', () => { t.revealed = true; t.p = MC.pValue(t.slopes, fitr.slope); render(); }, true); return; }
+    $('#say5').innerHTML = 'If few fake series have a trend as steep as the real one, chance is a poor explanation for it.';
+    v.hidden = false; v.style.setProperty('--c', METHODS[method].c); v.innerHTML = verdictHTML(method);
+    const left = ORDER.filter(m => !done(m));
+    if (left.length) { btn(a, 'Test another method', () => go(4), true); btn(a, 'Run the other' + (left.length > 1 ? 's' : '') + ' for me and compare', () => { left.forEach(m => { compute(m, false); T[m].revealed = true; }); go(7); }); a.append(el('span', { class: 'note' }, `${3 - left.length} of 3 methods done.`)); }
+    else btn(a, 'Compare the three methods', () => go(7), true);
+  }
+  function verdictHTML(m) {
+    const t = T[m], p = t.p, sig = p < 0.05, A = Math.abs(fitr.slope), cnt = Array.from(t.slopes).filter(v => Math.abs(v) >= A).length;
+    let h = `<b class="big">${sig ? 'Unlikely to be chance' : 'Could well be chance'} (p = ${pf(p)})</b>`;
+    h += `${cnt === 0 ? 'None' : cnt.toLocaleString()} of the ${NFAKE.toLocaleString()} fake series had a trend at least as steep as the real one. ` + (sig ? 'That is fewer than 5 in 100, so by this method the trend is <b>statistically significant</b>.' : 'That is more than 5 in 100, so by this method the trend is <b>not statistically significant</b>.');
+    if (m === 'points') h += r1 > 0.15 ? `<br><br><b>Caution.</b> Resampling points assumes the noise has no memory. This noise does (measured memory ${r1.toFixed(2)}), so the fake series wander less than the real one, their trends are too small, and this result is too confident. Compare the other methods.` : `<br><br>Resampling points assumes the noise has no memory. Here the measured memory is small (${r1.toFixed(2)}), so that assumption is reasonable.`;
+    if (m === 'blocks') h += `<br><br>Blocks of ${block} steps keep the noise's short-term memory, so the fake series wander more like the real one.`;
+    if (m === 'model') h += `<br><br>This relies on the noise following a simple recipe (each value is ${model.phi.toFixed(2)} of the previous one plus a random shock; that is the measured memory of ${model.raw.toFixed(2)} after the short-record correction). It works well when that is true, as it is here by construction.`;
+    const truth = P.tr !== 0; h += `<br><br><b>The truth, which only you know:</b> ` + (truth ? `you built in a trend of ${sgn(P.tr, 3)} per step. ` + (sig ? 'The test cannot see that built-in trend. What it showed, correctly, is that the measured trend is unlikely to be there by chance alone.' : 'The test could <b>not rule out chance</b>, even though a real trend is there. The trend is too small to stand out from this much noise in a series this short.') : 'you built in no trend. ' + (sig ? 'So the measured trend really was chance, and the test wrongly ruled chance out. This is a <b>false alarm</b>.' : 'So the measured trend was chance, and the test correctly did not rule chance out.'));
+    return h;
+  }
+  function render6() {
+    const host = $('#trio'); host.innerHTML = ''; const W = Math.max(w0(), Math.abs(fitr.slope) * 1.18, ...ORDER.map(m => maxAbs(T[m].slopes) * 1.1));
+    ORDER.forEach(m => { const M = METHODS[m], cv = el('canvas', { style: 'height:170px', role: 'img', 'aria-label': 'Histogram of fake trends: ' + M.name });
+      host.append(el('div', { class: 'cell', style: `--c:${M.c}` }, el('h3', {}, M.name), cv, el('p', { class: 'res', html: `Typical fake trend: <b>±${MC.sdOf(T[m].slopes).toFixed(4)}</b> per step<br>p = <b>${pf(T[m].p)}</b>, ${T[m].p < 0.05 ? 'significant' : 'not significant'}` }))); requestAnimationFrame(() => drawHist(cv, m, { W, count: NFAKE, reveal: true, small: true })); });
+    const s = { points: MC.sdOf(T.points.slopes), blocks: MC.sdOf(T.blocks.slopes), model: MC.sdOf(T.model.slopes) }, ratio = Math.max(s.blocks, s.model) / s.points, verdicts = new Set(ORDER.map(m => T[m].p < 0.05));
+    $('#trioCap').innerHTML = 'All three histograms use the same horizontal scale, so their widths can be compared directly. ' + (ratio > 1.3 ? `The fake trends from resampling points are about <b>${ratio.toFixed(1)} times narrower</b> than the widest of the other two. Resampling single points throws away the noise's memory, so its fake series cannot wander the way the real one does, and the real trend looks more unusual than it is. ` : 'They have much the same width, because this noise has little memory to lose. ') + (verdicts.size > 1 ? '<b>The methods disagree about significance.</b> ' : 'All three reach the same verdict here. ') + 'The check in step 3 says which to believe for this series: ' + diag().short;
+  }
+
+  /* ---------- actions ---------- */
+  function loop() { if (!anim) return; const now = performance.now();
+    if (anim.kind === 'detrend') { drawDet(); if (now - anim.t0 >= anim.dur) return finish(); }
+    else if (anim.kind === 'many') { anim.shown = Math.min(NFAKE, Math.round(anim.from + (NFAKE - anim.from) * Math.min(1, (now - anim.t0) / anim.dur))); const t = T[method]; t.last = anim.fakes[Math.min(anim.fakes.length - 1, Math.floor(anim.shown / 25))] || t.last; drawWork(); drawHist4(); if (anim.shown >= NFAKE) return finish(); }
+    else { drawWork(); if (now - anim.t0 >= anim.dur) return finish(); }
+    requestAnimationFrame(loop); }
+  function finish() { anim = null; busy = false; render(); }
+  function start(a) { if (REDUCED) a.dur = 0; anim = a; busy = true; $$('.step.active .btn').forEach(b => b.disabled = true); requestAnimationFrame(loop); }
+  function doDetrend() { if (busy) return; detrended = true; start({ kind: 'detrend', t0: performance.now(), dur: 1000 }); }
+  function doOne() { if (busy) return; const t = T[method]; t.last = MC.fake(method, e, opts(), newRng()); t.slopes.push(MC.slopeOf(t.last.y)); drawHist4(); workKey(); start({ kind: 'fake', t0: performance.now(), dur: method === 'model' ? 600 : 900 }); }
+  function compute(m, keep) { const t = T[m], r = newRng(), fakes = [], o = { block: m === 'blocks' ? block : block, model }; while (t.slopes.length < NFAKE) { const F = MC.fake(m, e, o, r); t.slopes.push(MC.slopeOf(F.y)); if (keep && t.slopes.length % 25 === 0) fakes.push(F); } if (fakes.length) t.last = fakes[fakes.length - 1]; t.p = MC.pValue(t.slopes, fitr.slope); return fakes; }
+  function doMany() { if (busy) return; const from = T[method].slopes.length, fakes = compute(method, true); start({ kind: 'many', t0: performance.now(), dur: 2600, from, shown: from, fakes }); }
+
+  /* ---------- step 7: false-alarm experiment ---------- */
+  let faRun = 0;
+  function runFA() {
+    const id = ++faRun, K = 200, N = 300, n = P.n, phi = P.phi, c = { points: 0, blocks: 0, model: 0 }; let k = 0;
+    $('#runFA').disabled = true; $('#faProg').hidden = false; $('#faOut').hidden = true;
+    (function chunk() { if (id !== faRun) return; const t0 = performance.now();
+      while (k < K && performance.now() - t0 < 40) { const ys = MC.makeSeries(n, 1, 0, phi, 500000 + Math.floor(Math.random() * 1e9)); for (const m of ORDER) if (MC.runTest(m, ys, N, newRng()).p < 0.05) c[m]++; k++; }
+      $('#faBar').value = 100 * k / K; $('#faTxt').textContent = `${k} of ${K} series tested`;
+      if (k < K) return setTimeout(chunk, 0);
+      $('#runFA').disabled = false; $('#runFA').textContent = 'Run it again'; $('#faProg').hidden = true; $('#faOut').hidden = false;
+      const pct = m => 100 * c[m] / K, top = Math.max(20, Math.ceil(Math.max(...ORDER.map(pct)) / 10) * 10), bars = $('#faBars'); bars.innerHTML = '';
+      ORDER.forEach(m => bars.append(el('div', { class: 'bar', style: `--c:${METHODS[m].c}` }, el('span', {}, METHODS[m].name), el('div', { class: 'track' }, el('div', { class: 'fill', style: `width:${100 * pct(m) / top}%` }), el('div', { class: 'aim', style: `left:${100 * 5 / top}%` })), el('b', {}, pct(m).toFixed(0) + '%'))));
+      const worst = pct('points'), best = Math.max(pct('blocks'), pct('model'));
+      $('#faCap').innerHTML = `<b>${n} steps, noise memory ${phi.toFixed(2)}, no real trend.</b> ` + (worst > 12 ? `Resampling points declared a trend "significant" in ${worst.toFixed(0)} of every 100 series, when a sound test would do so in about 5. Anyone using it on data like this would report trends that are not there. Resampling in blocks (${pct('blocks').toFixed(0)}%) and simulating the noise (${pct('model').toFixed(0)}%) do far better` + (best > 9 ? ', though not perfectly: with this much memory, a series this short cannot fully separate slow wandering from a trend. Start again with a longer series to see the difference.' : '.') : `All three methods are close to 5% here, so any of them will do for noise with this little memory. Start again with a noise memory of 0.5 or more and compare.`);
+    })();
+  }
+
+  /* ---------- tooltips ---------- */
+  const tip = $('#tip'), showTip = (ev, html) => { tip.innerHTML = html; tip.style.display = 'block'; const w = tip.offsetWidth; tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, ev.clientX - w / 2)) + 'px'; tip.style.top = (ev.clientY - tip.offsetHeight - 14 < 4 ? ev.clientY + 18 : ev.clientY - tip.offsetHeight - 14) + 'px'; };
+  function hideTip() { tip.style.display = 'none'; }
+  const idxAt = (map, cv, ev) => { const r = cv.getBoundingClientRect(), v = Math.round(map.xInv(ev.clientX - r.left)); return v >= 0 && v < P.n ? v : null; };
+  // "i" buttons: click or tap to open a short explanation, click anywhere else to close it
+  document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('.info'); const pop = $('#pop'); if (!b) { if (!ev.target.closest('#pop')) pop.hidden = true; return; }
+    pop.innerHTML = AR_TEXT.replace('</b>', '</b><br>'); pop.hidden = false; const r = b.getBoundingClientRect(), w = pop.offsetWidth; pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; pop.style.top = (r.bottom + pop.offsetHeight + 10 > innerHeight ? Math.max(8, r.top - pop.offsetHeight - 8) : r.bottom + 8) + 'px'; });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') $('#pop').hidden = true; }); addEventListener('scroll', () => { $('#pop').hidden = true; }, true);
+  function hovers() {
+    const c1 = $('#cSeries'), c2 = $('#cWork');
+    c1.addEventListener('pointermove', ev => { if (!map1) return; hov1 = idxAt(map1, c1, ev); drawSeries(); hov1 == null ? hideTip() : showTip(ev, `Step ${hov1}: value ${sgn(y[hov1], 2)}`); });
+    c1.addEventListener('pointerleave', () => { hov1 = null; hideTip(); drawSeries(); });
+    const ca = $('#cAcf'); ca.addEventListener('pointermove', ev => { if (!acfMap) return; const r = ca.getBoundingClientRect(), k = Math.round(acfMap.xInv(ev.clientX - r.left)), d = diag(); if (k < 1 || k > d.K) { hovA = null; hideTip(); return drawAcf(); } hovA = k - 1; drawAcf(); showTip(ev, `Lag ${k}: autocorrelation <b>${d.r[k - 1].toFixed(2)}</b><br>AR(1) model predicts ${Math.pow(Math.max(0, model.phi), k).toFixed(2)}<br>${Math.abs(d.r[k - 1]) > d.band ? 'outside' : 'inside'} the no-memory range`); });
+    ca.addEventListener('pointerleave', () => { hovA = null; hideTip(); drawAcf(); });
+    c2.addEventListener('pointermove', ev => { if (busy || !workMap || !workMap.mode) return hideTip(); const i = idxAt(workMap, c2, ev); hov2 = i; drawWork(); if (i == null) return hideTip(); const F = T[method].last, blk = j => method === 'blocks' ? `, block ${Math.floor(j / block) + 1}` : '';
+      showTip(ev, workMap.mode === 'resid' ? `Step ${i}: noise ${sgn(e[i], 2)}${blk(i)}` : `Step ${i}: ${sgn(F.y[i], 2)}` + (F.src ? `<br>copied from step ${F.src[i]} of the noise${blk(F.src[i])}` : '<br>newly simulated')); });
+    c2.addEventListener('pointerleave', () => { hov2 = null; hideTip(); if (!busy) drawWork(); });
+    Object.keys(hist).forEach(id => { const cv = $('#' + id), H = hist[id], redraw = () => id === 'cHist' ? drawHist4() : drawHist5();
+      cv.addEventListener('pointermove', ev => { if (busy || !H.map) return; const r = cv.getBoundingClientRect(), v = H.map.a.xInv(ev.clientX - r.left), j = Math.floor((v + H.map.W) / H.map.bw); if (j < 0 || j >= NB || !H.map.bins[j]) { H.hov = null; hideTip(); return redraw(); } H.hov = j; redraw(); const lo = -H.map.W + j * H.map.bw; showTip(ev, `Trend ${f4(lo)} to ${f4(lo + H.map.bw)} per step<br><b>${H.map.bins[j]}</b> fake series`); });
+      cv.addEventListener('pointerleave', () => { H.hov = null; hideTip(); if (!busy) redraw(); }); });
+  }
+
+  /* ---------- controls ---------- */
+  const FMT = { n: v => v + ' steps', tr: v => v === 0 ? 'none' : sgn(v, 3) + ' per step', sd: v => v.toFixed(1), phi: v => v === 0 ? '0 (none)' : v.toFixed(2) };
+  function syncCtl() { for (const k in FMT) { $('#' + k).value = P[k]; $('#' + k + 'v').textContent = FMT[k](P[k]); } }
+  function controls() {
+    for (const k in FMT) $('#' + k).addEventListener('input', ev => { P[k] = +ev.target.value; syncCtl(); rebuild(); drawSeries(); });
+    $('#reroll').onclick = () => { P.seed = Math.floor(Math.random() * 4294967296); rebuild(); drawSeries(); };
+    [['Chance only, no memory', { tr: 0, phi: 0 }], ['Chance only, strong memory', { tr: 0, phi: 0.8 }], ['A real trend, some memory', { tr: 0.012, phi: 0.5 }]].forEach(([name, o]) => $('#presets').append(el('button', { onclick: () => { Object.assign(P, { n: 100, sd: 1 }, o); P.seed = Math.floor(Math.random() * 4294967296); syncCtl(); rebuild(); drawSeries(); } }, name)));
+    $('#lock1').onclick = () => go(2); $('#lockAcf').onclick = () => { if (!ORDER.some(done)) method = diag().rec[0]; go(4); }; $('#lock3').onclick = () => go(5); $('#lock6').onclick = () => go(8); $('#runFA').onclick = runFA;
+    const restart = () => { if (busy) return; rebuild(); go(1); }; $('#chg1').onclick = restart; $('#restart').onclick = restart;
+  }
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!busy) render(); }, 120); });
+  document.addEventListener('DOMContentLoaded', () => { controls(); hovers(); syncCtl(); rebuild(); render(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!busy) render(); }); });
+})();
+
+</script>
+</body>
+</html>

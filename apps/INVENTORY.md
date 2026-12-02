@@ -5,7 +5,7 @@ A rebuilt app goes into `apps/<name>/index.html`. It becomes the "master" versio
 
 Status key: ⬜ not started · 🔍 reviewed · 🛠️ rebuilt, awaiting your check · ✅ signed off and linked from the site
 
-_Last updated: 22 Nov 2026 (7 of ~40 apps done, 1 awaiting your check: estuary)_
+_Last updated: 29 Nov 2026 (8 of ~40 apps done, 2 awaiting sign-off)_
 
 ## Progress
 
@@ -17,8 +17,10 @@ _Last updated: 22 Nov 2026 (7 of ~40 apps done, 1 awaiting your check: estuary)_
 | 4 | Why marine heatwaves accelerate (was MHW acceleration explainer) | was `simulations/MHW_acceleration/` (now `old_apps/MHW_acceleration/`, including the unused .nc files) | ✅ | `apps/mhw/` | Live 23 Oct. Linked from Academic Apps (card) and the MHW hub page (`MarineHeatwaves/mhw.html`). |
 | 5 | Research group (was honeycomb) | was `students/research_group_honeycomb.html` (now `old_apps/research_group_honeycomb/`) | ✅ | `students/research_group.html` + `research_group.json` | Live 16 Nov. Linked from the homepage (index.html and js/homepage.js). |
 | 6 | Climate indicators (was Climate indices dashboard) | was `climate indices/index.html` (now `old_apps/climate_indices_dashboard/`; data and `climate_dashboard.py` stay in `climate indices/`) | ✅ | `apps/climate-indices/` | Live 16 Nov. Opens from the homepage "Climate Indices" pop-up. ONI download fix confirmed on the VM. |
-| 7 | Estuary (was 2-Layer Estuary Model) | `simulations/estuary/model_2layer.html` (still linked, via `simulations/estuary/index.html`) | 🛠️ | `apps/estuary/` | Rebuilt 21 Nov, placed 22 Nov, audited and corrected 22 Nov. Physics rewritten; explainer and heat budget added. Not linked from anywhere yet. Test scripts in `apps/estuary/tests/`. |
+| 7 | Estuary (was 2-Layer Estuary Model) | `simulations/estuary/model_2layer.html` (still linked, via `simulations/estuary/index.html`) | 🛠️ | `apps/estuary/` | Rebuilt 21 Nov, placed 22 Nov, audited and corrected 22 Nov, funnel and shoaling bed added 28 Nov. Physics rewritten; explainer and heat budget added. Not linked from anywhere yet. Test scripts in `apps/estuary/tests/`. |
 | 8 | Coral heat-stress lab (replaces Coral bleaching simulator) | was `simulations/coral_lagoon/coral_bleaching_multiyear.html` (now `old_apps/coral_lagoon/`); the new app was first built in `My AI/Coral Model/` | ✅ | `apps/coral-heat-lab/` | Live 22 Nov. Linked from Academic Apps ("Coral Bleaching" card). A different, mechanistic model, not a rebuild of the old one. Source files and model tests are in `My AI/Coral Model/coral-heat-lab-src/`. |
+| 9 | Is that trend real? (was Monte Carlo time series) | `simulations/monte_carlo_simulation/` (four pages; still linked from Academic Apps) | 🛠️ | `apps/monte-carlo/` | Rebuilt 28 Nov as one page. Statistics rewritten after four logic errors were found in the old version. Not linked yet. Checks in `apps/monte-carlo/tests/`. |
+| 10 | Fractal explorer | was `vibe/fractal/mandelbrot.html` (now `old_apps/fractal/`; a redirect remains at the old address) | ✅ | `apps/fractal/` | Live 29 Nov. Linked from Vibing for Fun. |
 
 ## Notes for later
 
@@ -39,7 +41,6 @@ _Last updated: 22 Nov 2026 (7 of ~40 apps done, 1 awaiting your check: estuary)_
 | Deriving the Coriolis force | `teaching_content/Deriving_Coriolis_Force.html` | ⬜ |
 | Overfitting and spurious skill | `teaching_content/overfitting/overfitting_app.html` | ⬜ |
 | Correlation paradox (winds and sea ice) | `simulations/counterintuitive_correlations/correlation_madness.html` | ⬜ |
-| Monte Carlo time series (plain / AR1 / block bootstrap) | `simulations/monte_carlo_simulation/` | ⬜ |
 | Predator–prey model | `simulations/predator_prey/pred_prey_model.html` | ⬜ |
 | Conceptual models (AI Rabbit Hole) | `AIrabbithole/conceptual_models.html` | ⬜ |
 
@@ -73,7 +74,6 @@ _Last updated: 22 Nov 2026 (7 of ~40 apps done, 1 awaiting your check: estuary)_
 | Seminars | `seminars/index.html` | ⬜ |
 | AI Slop | `AI_SLOP/index.html` | ⬜ |
 | AI Rabbit Hole hub | `AIrabbithole/index.html` | ⬜ |
-| Fractal explorer | `vibe/fractal/mandelbrot.html` | ⬜ |
 | Family tree builder | `vibe/family_tree/FamilyTreeBuilder.html` | ⬜ |
 
 ### Not linked from anywhere (decide: keep, link or retire)
@@ -485,3 +485,63 @@ Checked and found correct (`coral-heat-lab-src/test_audit.js`, 9 checks, all pas
 - In the browser: every displayed number matches the model; all eight guided-experiment answers hold; no console errors; no sideways scrolling at 390 px.
 
 Still not checked: Safari, a real tablet or phone, the web fonts.
+
+## 9. Is that trend real? Monte Carlo significance testing (`apps/monte-carlo/`)
+
+Status: 🛠️ rebuilt 28 Nov 2026, awaiting your check. The Academic Apps "Monte Carlo" card still opens the old `simulations/monte_carlo_simulation/mc_input.html`.
+
+**Errors found in the old version** (reproduced by re-running its code):
+- **It tested the slider, not the data.** The "actual trend" compared with the histogram, and the trend removed from the series, were the trend typed into the slider. Real data only has a fitted slope. With the slider at 0 the answer was always "50th percentile".
+- **The AR(1) test was too confident.** Its synthetic series had 75%, 52% and 26% of the data's spread at memory 0.3, 0.6 and 0.9, because the noise formula was scaled wrongly.
+- **The test pages analysed a different series from the one on the setup page**: the pages used different random number generators with the same seed.
+- **"Standard deviation" was not the standard deviation** once memory was added (0.58 of the stated value at memory 0.5, 0.23 at 0.9).
+- The suggested block length was worked out before the trend was removed. The result was one-sided ("larger than X%") with no p-value.
+
+**What the rebuild does**
+- One page, eight locked steps done in order: make a series and lock it in; remove the trend; check the noise for memory (autocorrelation chart with a no-memory range and the AR(1) curve, and a plain-language reading that says which methods suit this noise); choose a method (suited ones are tagged and preselected, any can still be tried); build fake series (at least three by hand before "Make 1,000" appears); compare with the real trend; compare the three methods; false-alarm simulation study. Finished steps collapse to a one-line summary; later steps stay closed until reached. The method steps repeat for each method. Changing the series starts again.
+- Step 8 (was "Which method can you trust?") is relabelled "How often does each method cry wolf?" and described as a simulation study that is only possible because the data were built; the step 3 check is presented as how to choose a method for a real series (your point, 28 Nov).
+- Wording per your edits of 28 Nov: methods are "Resample the points" and "Resample in blocks" (with replacement, blocks kept intact), not "shuffle"; "remove the linear trend"; an "i" button explains the autoregressive AR(1) model; verdicts no longer say the test "found" the trend, only that the measured trend is or is not unlikely to be chance.
+- Tests use the fitted line of best fit only. Two-sided p-value. After the verdict the page says what was really built in, and names false alarms and missed trends.
+- Methods renamed in plain words, with the technical names alongside: Shuffle the points (simple bootstrap), Shuffle in blocks (moving-block bootstrap), Simulate the noise (AR(1)).
+- As in the original, every noise value has its own colour (shuffle the points) or every block has one colour (shuffle in blocks), and the points fly to their new positions. Blocks are fixed, consecutive blocks as in the original; false-alarm rates are the same as for the moving-block version tried first.
+- Glossary and a "how the calculations are done, and their limits" panel.
+- The "simulate" method shows the memory as measured and after the short-record correction, with the formula worked through on the student's own numbers and the reason for it (added 28 Nov at your request, so the correction is taught as good practice). True memory 0.6: measured value averages 0.50 at 50 steps and 0.55 at 100; corrected, 0.56 and 0.58.
+
+**Checks (`tests/check.js`, run with `node check.js`; all 14 pass)**
+- Noise has the requested standard deviation (within 0.3%) and memory. Line fit exact; residuals carry no trend.
+- Spread of shuffled-point trends matches the textbook formula (0.00338 against 0.00339).
+- Simulated noise reproduces the fitted spread and memory. Block shuffle keeps runs intact. p-value counts both directions.
+- False alarms with no real trend, 100 steps (300 series each): memory 0: 7%, 7%, 7% (points, blocks, simulate); memory 0.6: 36%, 14%, 9%; memory 0.8: 53%, 24%, 12%. A strong real trend is found every time by all three.
+- Memory check, 100 steps: reports memory in 1% of memoryless series and 100% at memory 0.6 (but only about 77% at memory 0.3); accepts AR(1) for 97% of AR(1) series and 1% of cyclic series.
+- In the browser (headless Chrome, 1280 px and 390 px): every step, all presets and slider extremes, no errors, no sideways scrolling.
+
+**Open points**
+- No method reaches 5% with strong memory in a short series; the page says so. Block length uses a rule of thumb (twice the decorrelation time).
+- The data are AR(1) by construction, which flatters the "simulate" method. Stated on the page.
+- Not checked: Safari, a real tablet or phone, the web font (Public Sans, falls back to the system font).
+- When signed off: point the Academic Apps card at `apps/monte-carlo/index.html` and move `simulations/monte_carlo_simulation/` to `old_apps/`.
+
+**Update, 28 Nov**
+- **Shoaling bed added.** New control "Shoaling: depth at the head" (30 to 100% of the mouth depth); the bed rises steadily toward the head and is drawn in the long section. No wetting and drying, so the head is kept at least 1.3 × the lowest tide + 1.2 m deep; the control shows the depth actually used. At 50% the salt limit moves from 40 to 30 km.
+- **Width control renamed** "Funnel: width at the head" and a "Funnel shape" scenario added (30% width, 50% depth at the head). The default and the explainer stay straight and flat, as the equations assume.
+- **"The tides stop" fixed.** After a flood, a scenario or any fast-forward, the picture stayed on "Tidal average" when the speed was brought back to 1 h/s, so the tide looked frozen (the model tide was running throughout). It now returns to "Live" by itself, and the averaged view is labelled "tide averaged out".
+- Specks no longer smear into a blur at the interface during fast-forward; with reduced-motion set, the page now starts paused once only, not after every step or scenario.
+- Tests: 18 acceptance checks (shoaling funnel conserves volume, never dries at the corners) and 14 analytical checks, all passing.
+
+## 10. Fractal explorer (`apps/fractal/`)
+
+**Review of the old page:** maths correct for all ten fractals; good six-step tutorial. Weak points were navigation (box zoom plus a separate Pan mode, no wheel or pinch), no warning at the precision limit, smooth colouring computed with an escape radius of 2, one fixed strip per worker, and a tutorial that never explained Julia sets (and described sensitivity to "starting position" when the Mandelbrot set varies c, not the start).
+
+**Changes**
+- Navigation: drag to move, wheel or pinch to zoom about the pointer, double-click/double-tap to zoom in (shift for out). Mode button and box zoom removed. The previous picture is stretched as a placeholder while the new one is computed.
+- Rendering: coarse pass first, then full detail from the screen centre outwards, as a queue of small bands shared between workers; stale work is dropped when the view changes. Main cardioid and period-2 disc skipped; periodicity check for other interior points (only switched on after an interior pixel). Escape radius 256 so the smooth colouring is exact. Colour follows the square root of the escape count. Canvas uses the device pixel ratio (max 2, max ~4 MP).
+- Zoom stops at a pixel size of 1e-15 (about 3 trillion× on a desktop) with an explanation.
+- "Julia set for a point…": live preview while moving over the Mandelbrot set; click to open that Julia set. Tutorial step 7 explains Julia sets with the same interaction. Step 6 wording corrected; escape rule and the Iterations slider explained in step 4.
+- Tutorial opens on a first visit. View is stored in the page address ("Copy link"). Panel starts collapsed on phones.
+
+**Tested**
+- Fraction of never-escaping pixels matches the old page for every fractal type (differences under 0.0003), so the shortcuts add no false interior points.
+- 2-core test machine, 1440×900: default view 196 ms → ~110 ms. Deep view (4 billion×, 1795 iterations) is unchanged at ~3.1 s for full detail, because nearly every pixel there escapes slowly, but the first coarse picture now appears in ~0.2 s.
+- No script errors on desktop or phone; shared links restore the view, including a custom Julia set.
+- Not tested: two-finger pinch on a real touch screen.
+- Went live 29 Nov: `vibing.html` repointed; old files in `old_apps/fractal/`; `vibe/fractal/mandelbrot.html` is now a redirect.

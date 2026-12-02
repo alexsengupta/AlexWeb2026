@@ -47,3 +47,15 @@ __pycache__/
 AI_model_growth/example_data/**/*.csv
 AI_model_growth/example_data/**/README.md
 AI_RSSfeed/ai_usage_log.csv
+
+# Local backups, scratch and tool settings
+*.pre-merge
+_to_delete/
+Claude outputs/
+.claude/
+.Rhistory
+
+# Summariser working files
+publications/pdf-summarizer/pdfs/
+publications/pdf-summarizer/.progress*.json
+publications/pdf-summarizer/.summ_index.tsv

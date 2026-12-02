@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Estuary: where a river meets the tide | Alex Sen Gupta</title>
+<meta name="description" content="A two-layer estuary model you can run in the browser: tides, river flow, the exchange flow, mixing and the heat budget, with a step-by-step explainer of the physics and equations.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;1,8..60,400;1,8..60,600&display=swap" rel="stylesheet">
+<script>
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('estuary-theme'); } catch (e) {}
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  })();
+</script>
+<style>
+  /* Palette borrowed from the nautical chart: buff land, pale water, magenta annotations.
+     The dark theme follows the chart's night mode. */
+  :root, :root[data-theme="light"] {
+    --paper: #eef3f5; --surface: #ffffff; --surface-2: #e6eef1;
+    --ink: #10222e; --ink-2: #3f5361; --muted: #627480; --line: rgba(16, 34, 46, 0.14); --grid: rgba(16, 34, 46, 0.08);
+    --land: #eadfb6; --land-edge: #b9a86a; --bed: #cdbf8d; --sky: #f6fafb;
+    --accent: #a8126b; --accent-ink: #ffffff; --accent-wash: rgba(168, 18, 107, 0.08);
+    --upper: #c96a00; --lower: #1b5e9e; --warm: #c2452d; --cool: #2f6fa8; --sun: #d99a00;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --paper: #09131b; --surface: #101d28; --surface-2: #172836;
+    --ink: #e3ecf1; --ink-2: #aebeca; --muted: #8496a3; --line: rgba(227, 236, 241, 0.15); --grid: rgba(227, 236, 241, 0.08);
+    --land: #2f2c1d; --land-edge: #6b6238; --bed: #3d3824; --sky: #0c1822;
+    --accent: #ee79bd; --accent-ink: #1c0612; --accent-wash: rgba(238, 121, 189, 0.12);
+    --upper: #c47a14; --lower: #3f8fd6; --warm: #d2604a; --cool: #4f93d0; --sun: #d9a520;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.45;
+         background: var(--paper); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+  .water { font-family: 'Source Serif 4', Georgia, serif; font-style: italic; }     /* chart convention: water names in italics */
+  .num { font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-variant-numeric: tabular-nums; }
+
+  /* ---------- top bar ---------- */
+  .topbar { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
+  .back { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--ink-2); font-size: 14px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); }
+  .back:hover { color: var(--ink); background: var(--surface-2); }
+  .titles { flex: 1; min-width: 0; }
+  .titles h1 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: 0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .titles p { margin: 0; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .modes { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+  .modes button { border: 0; background: transparent; padding: 8px 14px; cursor: pointer; font-weight: 500; font-size: 14px; }
+  .modes button + button { border-left: 1px solid var(--line); }
+  .modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .btn { border: 1px solid var(--line); background: var(--surface); padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500; line-height: 1.2; white-space: nowrap; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn.icon { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; }
+  .btn[disabled] { opacity: 0.4; cursor: not-allowed; }
+  :is(button, input, select, summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- layout ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0; align-items: start; max-width: 1600px; margin: 0 auto; }
+  .stage { padding: 14px 16px 40px; min-width: 0; }
+  .panel { position: sticky; top: 57px; height: calc(100vh - 57px); height: calc(100dvh - 57px); overflow-y: auto; background: var(--surface); border-left: 1px solid var(--line); padding: 16px 18px 0; }
+
+  .view-wrap { position: relative; background: var(--sky); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  #view { display: block; width: 100%; touch-action: pan-y; }
+  .veil { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--surface) 72%, transparent); font-weight: 500; color: var(--ink-2); }
+
+  .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .seg button { border: 0; background: transparent; padding: 6px 10px; cursor: pointer; font-size: 14px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+  .seg button[disabled] { opacity: 0.4; cursor: not-allowed; }
+  .ctl-label { font-size: 13px; color: var(--muted); margin-right: -6px; }
+  .hint-row { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; min-height: 22px; }
+  .clock { margin-left: auto; font-size: 15px; color: var(--ink-2); white-space: nowrap; }
+  .clock b { font-weight: 600; color: var(--ink); }
+  .hint-line { font-size: 13px; color: var(--muted); }
+
+  /* ---------- readout strip (set like a row of a tide table) ---------- */
+  .strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); margin: 10px 0 0; }
+  .strip > div { padding: 9px 12px 10px; border-left: 1px solid var(--line); min-width: 0; }
+  .strip > div:first-child { border-left: 0; }
+  .strip dt { font-size: 13px; line-height: 1.25; color: var(--muted); min-height: 2.5em; }
+  .strip dd { margin: 1px 0 0; font-size: 22px; line-height: 1.15; font-weight: 600; white-space: nowrap; }
+  .strip dd small { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+  .strip .sub { font-size: 12.5px; line-height: 1.3; color: var(--ink-2); margin-top: 2px; }
+  .typebar { position: relative; height: 5px; border-radius: 3px; margin: 7px 0 2px; background: linear-gradient(90deg, #cfe3ea, #1b5e9e); }
+  .typebar i { position: absolute; top: -4px; width: 3px; height: 13px; background: var(--accent); border-radius: 2px; transform: translateX(-1px); transition: left 0.3s; }
+
+  /* ---------- figures ---------- */
+  .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+  .fig { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px 10px; min-width: 0; position: relative; margin: 0; }
+  .fig.wide { grid-column: 1 / -1; }
+  .fig h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .fig .cap { margin: 2px 0 6px; font-size: 13px; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ink-2); margin-bottom: 2px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 16px; height: 0; border-top: 2px solid; display: inline-block; }
+  .fig canvas { display: block; width: 100%; }
+  .tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12.5px; line-height: 1.35; padding: 5px 8px; border-radius: 5px; white-space: nowrap; z-index: 5; transform: translate(-50%, -100%); }
+  .tip b { font-weight: 600; }
+  .tip i { display: inline-block; width: 10px; border-top: 2px solid; margin-right: 5px; vertical-align: middle; }
+  .bars { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 8px 10px; align-items: center; margin-top: 8px; font-size: 14px; }
+  .bars .track { position: relative; height: 16px; }
+  .bars .track::before { content: ''; position: absolute; left: 50%; top: -4px; bottom: -4px; border-left: 1px solid var(--muted); }
+  .bars .track i { position: absolute; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
+  .bars .track i.neg { border-radius: 4px 0 0 4px; }
+  .bars .v { text-align: right; min-width: 74px; }
+  .bars .sum { font-weight: 600; }
+  .bars .rule { grid-column: 1 / -1; border-top: 1px solid var(--line); height: 0; }
+  .note { font-size: 13px; color: var(--ink-2); margin: 10px 0 0; max-width: 64ch; }
+  .ledger { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 6px; }
+  .ledger td { padding: 5px 0; border-bottom: 1px solid var(--grid); }
+  .ledger td:nth-child(n+2) { text-align: right; padding-left: 10px; white-space: nowrap; }
+  .ledger th { text-align: right; font-weight: 500; font-size: 13px; color: var(--muted); padding: 2px 0 2px 10px; border-bottom: 1px solid var(--line); }
+  .ledger th:first-child { text-align: left; padding-left: 0; }
+  .ledger tr.tot td { border-bottom: 0; font-weight: 600; }
+
+  /* ---------- side panel: controls ---------- */
+  .panel h2 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+  .panel .lede { color: var(--ink-2); margin: 0 0 12px; font-size: 14px; }
+  .panel-pad { padding-bottom: 40px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 11px; cursor: pointer; font-size: 13.5px; }
+  .chip:hover { border-color: var(--accent); }
+  .chip[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent); }
+  .lookfor { font-size: 13.5px; color: var(--ink-2); background: var(--accent-wash); border-left: 3px solid var(--accent); padding: 7px 10px; margin: 8px 0 4px; border-radius: 0 5px 5px 0; }
+  .group { border-top: 1px solid var(--line); padding: 12px 0 2px; margin-top: 12px; }
+  .group > h3 { margin: 0 0 8px; font-size: 18px; font-weight: 400; }
+  .group > h3.dry { font-family: 'Barlow', sans-serif; font-style: normal; font-weight: 600; font-size: 15px; }
+  .ctl { margin-bottom: 12px; }
+  .ctl .row { display: flex; align-items: baseline; gap: 6px; }
+  .ctl label { font-size: 14px; flex: 1; }
+  .ctl output { font-size: 15px; font-weight: 600; }
+  .ctl .q { border: 1px solid var(--line); background: transparent; width: 20px; height: 20px; border-radius: 50%; font-size: 12px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0; flex: none; }
+  .ctl .q[aria-expanded="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .ctl .help { font-size: 13px; color: var(--ink-2); margin: 4px 0 0; padding: 6px 9px; background: var(--surface-2); border-radius: 5px; }
+  input[type="range"] { width: 100%; margin: 6px 0 0; accent-color: var(--accent); height: 22px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin-bottom: 10px; cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; margin-top: 2px; flex: none; }
+  .check small { display: block; color: var(--muted); font-size: 12.5px; }
+  .rowbtns { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+  details.adv { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+  details.adv summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 2px 0 8px; }
+  details.adv h4 { font-size: 13.5px; font-weight: 600; color: var(--ink-2); margin: 10px 0 8px; }
+
+  /* ---------- side panel: explainer ---------- */
+  .steps { display: flex; gap: 5px; margin: 2px 0 14px; }
+  .steps button { flex: 1; height: 28px; border: 1px solid var(--line); background: var(--surface); border-radius: 5px; cursor: pointer; font-size: 13px; padding: 0; color: var(--ink-2); }
+  .steps button.done { background: var(--surface-2); }
+  .steps button[aria-current="step"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  .step h2 { font-size: 22px; line-height: 1.2; margin: 0 0 8px; }
+  .step p { margin: 0 0 10px; max-width: 62ch; }
+  .step h4 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .step ul { margin: 0 0 10px; padding-left: 18px; }
+  .step li { margin-bottom: 5px; }
+  .eq { font-family: 'Source Serif 4', Georgia, serif; font-size: 18px; background: var(--surface-2); border-radius: 6px; padding: 12px; margin: 10px 0 8px; overflow-x: auto; line-height: 2.5; }
+  .eq .t, .eq .fr, .eq .nb { white-space: nowrap; }
+  .eq i { font-style: italic; }
+  .eq .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 2px; font-size: 0.92em; line-height: 1.25; }
+  .eq .fr > span:first-child { border-bottom: 1px solid currentColor; padding: 0 3px 1px; }
+  .eq .fr > span:last-child { padding: 1px 3px 0; }
+  .eq .t { padding: 2px 3px 1px; border-bottom: 3px solid; display: inline-block; line-height: 1.5; }
+  .t.a { border-color: var(--muted); } .t.b { border-color: var(--lower); } .t.c { border-color: var(--upper); } .t.d { border-color: var(--accent); } .t.e { border-color: var(--warm); } .t.f { border-color: var(--sun); }
+  .terms { margin: 0 0 10px; font-size: 13.5px; display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: baseline; }
+  .terms dt { font-family: 'Source Serif 4', Georgia, serif; font-style: italic; font-size: 15px; white-space: nowrap; border-bottom: 3px solid; padding: 0 2px; justify-self: start; }
+  .terms dd { margin: 0; color: var(--ink-2); }
+  .live { border: 1px solid var(--line); border-radius: 6px; padding: 8px 11px; margin: 8px 0 10px; font-size: 14px; }
+  .live table { width: 100%; border-collapse: collapse; }
+  .live td { padding: 3px 0; }
+  .live td:last-child { text-align: right; font-weight: 600; white-space: nowrap; padding-left: 8px; }
+  .stepnav { display: flex; gap: 8px; margin-top: 16px; position: sticky; bottom: 0; background: var(--surface); padding: 10px 0 12px; border-top: 1px solid var(--line); }
+  .stepnav .btn { flex: 1; padding: 9px 12px; white-space: normal; text-align: center; }
+  .stepnav #prevBtn { flex: 0 0 auto; }
+  .task { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; }
+  .task p { margin: 0 0 8px; }
+  .task b { font-weight: 600; }
+  dl { margin: 0; }
+
+  /* ---------- about dialog ---------- */
+  dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); max-width: 760px; width: calc(100% - 28px); padding: 0; }
+  dialog::backdrop { background: rgba(8, 18, 26, 0.55); }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); }
+  .dlg-head h2 { margin: 0; font-size: 19px; }
+  .dlg-body { padding: 6px 18px 20px; }
+  .dlg-body h3 { font-size: 16px; margin: 16px 0 6px; }
+  .dlg-body p, .dlg-body li { max-width: 70ch; }
+  .dlg-body ul { padding-left: 18px; margin: 0 0 8px; }
+  .dlg-body li { margin-bottom: 5px; }
+
+  /* ---------- small screens ---------- */
+  @media (max-width: 1180px) {
+    .layout { grid-template-columns: minmax(0, 1fr) 340px; }
+    .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .strip > div:nth-child(4) { border-left: 0; }
+    .strip > div:nth-child(n+4) { border-top: 1px solid var(--line); }
+    .ctl-label { display: none; }
+  }
+  @media (max-width: 860px) {
+    .layout { display: flex; flex-direction: column; }
+    .stage { display: contents; }
+    .stage-top { order: 1; position: sticky; top: 53px; z-index: 20; background: var(--paper); padding: 8px 10px 2px; border-bottom: 1px solid var(--line); }
+    .panel { order: 2; position: static; height: auto; overflow: visible; border-left: 0; border-bottom: 1px solid var(--line); padding: 14px 14px 0; }
+    .stage-rest { order: 3; padding: 4px 10px 40px; }
+    .panel-pad { padding-bottom: 16px; }
+    .stepnav { position: static; }
+    .charts { grid-template-columns: minmax(0, 1fr); }
+    .titles p, .long { display: none; }
+    .topbar { gap: 8px; padding: 8px 10px; }
+    .clock { font-size: 13.5px; }
+    .hint-line { display: none; }
+    .transport { gap: 6px 8px; padding-top: 6px; }
+    .btn { padding: 7px 10px; }
+  }
+  @media (max-width: 520px) {
+    .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .strip > div { border-left: 0; border-top: 1px solid var(--line); }
+    .strip > div:nth-child(even) { border-left: 1px solid var(--line); }
+    .strip > div:nth-child(-n+2) { border-top: 0; }
+    .strip dd { font-size: 19px; }
+    .seg button { padding: 6px 7px; font-size: 13px; }
+    .modes button { padding: 7px 9px; }
+    .titles h1 { font-size: 18px; }
+    .back span { display: none; }
+    .back { padding: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="back" href="../../academic_apps.html" aria-label="Back to Academic Apps">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    <span>Apps</span>
+  </a>
+  <div class="titles">
+    <h1>Estuary</h1>
+    <p>Where a river meets the tide: a two-layer model</p>
+  </div>
+  <div class="modes" role="group" aria-label="Mode">
+    <button id="modeGuide" aria-pressed="true">Explainer</button>
+    <button id="modeLab" aria-pressed="false">Lab</button>
+  </div>
+  <button class="btn" id="aboutBtn">About<span class="long"> the model</span></button>
+  <button class="btn icon" id="themeBtn" aria-label="Switch light or dark theme" title="Light / dark">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<main class="layout">
+  <section class="stage" aria-label="Estuary view and diagnostics">
+    <div class="stage-top">
+      <div class="view-wrap">
+        <canvas id="view" role="img" aria-label="Long section and plan view of the estuary, coloured by the chosen property"></canvas>
+        <div class="tip hidden" id="viewTip"></div>
+        <div class="veil hidden" id="veil">Fast-forwarding…</div>
+      </div>
+      <div class="transport">
+        <button class="btn primary" id="playBtn">Pause</button>
+        <span class="ctl-label">Speed</span>
+        <div class="seg" id="speedSeg" role="group" aria-label="Speed">
+          <button data-v="3600">1 h/s</button><button data-v="10800">3 h/s</button><button data-v="86400">1 day/s</button><button data-v="432000">5 days/s</button><button data-v="1728000">20 days/s</button>
+        </div>
+        <span class="ctl-label">Show</span>
+        <div class="seg" id="viewSeg" role="group" aria-label="Live or tidal average">
+          <button data-v="live">Live</button><button data-v="mean">Tidal average</button>
+        </div>
+        <span class="ctl-label">Colour</span>
+        <div class="seg" id="fieldSeg" role="group" aria-label="Colour by">
+          <button data-v="S">Salinity</button><button data-v="T">Temperature</button><button data-v="R">Density</button>
+        </div>
+      </div>
+      <div class="hint-row"><span class="hint-line" id="hintLine"></span><span class="clock num" id="clock"></span></div>
+    </div>
+
+    <div class="stage-rest">
+      <dl class="strip" id="strip">
+        <div><dt>Estuary type</dt><dd id="rType" style="font-size:17px;line-height:1.5">…</dd><div class="typebar" title="Well mixed at the left end, salt wedge at the right"><i id="rTypeMark" style="left:0%"></i></div></div>
+        <div><dt>Salt reaches</dt><dd class="num"><span id="rX2">…</span> <small>km</small></dd><div class="sub" id="rX2sub">from the mouth</div></div>
+        <div><dt>Salinity, deep minus surface</dt><dd class="num"><span id="rDS">…</span></dd><div class="sub" id="rDSsub"></div></div>
+        <div><dt>Strongest deep inflow</dt><dd class="num"><span id="rQin">…</span> <small>m³/s</small></dd><div class="sub" id="rQinsub"></div></div>
+        <div><dt>Flushing time</dt><dd class="num"><span id="rFlush">…</span> <small>days</small></dd><div class="sub" id="rFlushsub">stored fresh water ÷ river flow</div></div>
+        <div><dt>Temperature, surface / deep</dt><dd class="num"><span id="rT">…</span> <small>°C</small></dd><div class="sub" id="rTsub"></div></div>
+      </dl>
+
+      <div class="charts">
+        <figure class="fig">
+          <h3 id="profTitle">Salinity along the estuary</h3>
+          <p class="cap">Mouth on the left, head on the right.</p>
+          <div class="legend"><span><i style="border-color:var(--upper)"></i>Surface layer</span><span><i style="border-color:var(--lower)"></i>Deep layer</span></div>
+          <canvas id="cProf"></canvas>
+          <div class="tip hidden"></div>
+        </figure>
+        <figure class="fig">
+          <h3>Flow left over once the tide is averaged out</h3>
+          <p class="cap">In cm/s. Positive is up-estuary, toward the head.</p>
+          <div class="legend"><span><i style="border-color:var(--upper)"></i>Surface layer</span><span><i style="border-color:var(--lower)"></i>Deep layer</span></div>
+          <canvas id="cFlow"></canvas>
+          <div class="tip hidden"></div>
+        </figure>
+        <figure class="fig wide">
+          <h3>Through time</h3>
+          <p class="cap">The forcing on top, the estuary's response below. The response is tidally averaged, which makes it trail the forcing by about 18 hours.</p>
+          <canvas id="cTime"></canvas>
+          <div class="tip hidden"></div>
+        </figure>
+        <figure class="fig">
+          <h3>Heat budget of the whole estuary</h3>
+          <p class="cap">What is warming or cooling the water, per square metre of surface. Daily average.</p>
+          <div class="bars" id="heatBars"></div>
+          <p class="note" id="heatNote"></p>
+        </figure>
+        <figure class="fig">
+          <h3>Water and salt books</h3>
+          <p class="cap" id="ledgerCap">For the reach landward of a section halfway up the salty water. Tidally averaged.</p>
+          <table class="ledger" id="ledger"></table>
+          <p class="note" id="ledgerNote"></p>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel" aria-label="Explainer and controls">
+    <div id="guide" class="panel-pad"></div>
+    <div id="lab" class="panel-pad hidden"></div>
+  </aside>
+</main>
+
+<dialog id="about" aria-labelledby="aboutTitle">
+  <div class="dlg-head"><h2 id="aboutTitle">About the model</h2><button class="btn" id="aboutClose">Close</button></div>
+  <div class="dlg-body">
+    <p>This is a teaching model of a tidal estuary, built for third-year physical oceanography. It follows a long section down the channel in 40 boxes, each split into a surface and a deep layer, and steps forward every 20 to 60 seconds of model time.</p>
+    <h3>What it solves</h3>
+    <ul>
+      <li><b>Tide.</b> The one-dimensional shallow-water equations with quadratic bed friction, forced by sea level at the mouth (M2, plus S2 for the spring–neap cycle) and by river flow at the head.</li>
+      <li><b>Exchange flow.</b> At every section the deep layer is pushed up-estuary and the surface layer down-estuary at a rate set by the along-estuary density gradient and resisted by tidal turbulence: <span class="water">u<sub>E</sub> = g β (∂S/∂x) H³ / (48 K<sub>M</sub>)</span>, with <span class="water">K<sub>M</sub> = a<sub>0</sub> C<sub>D</sub> U<sub>T</sub> H</span>. This is the Hansen and Rattray (1965) solution as used by MacCready (2004). Two limits cap it: the speed of a gravity current, and the rate at which turbulence can lift deep water into the surface layer.</li>
+      <li><b>Mixing.</b> The two layers swap water at a speed <span class="water">w<sub>m</sub> = 2 K<sub>S</sub> / H</span>, with <span class="water">K<sub>S</sub> = K<sub>M</sub> / 2.2</span>. Dense water lying on light water mixes at once.</li>
+      <li><b>Salt and heat.</b> Flux-form budgets for each layer of each box, so both are conserved to rounding error. Water that converges in the deep layer wells up into the surface layer.</li>
+      <li><b>Surface heating.</b> Sunshine with a day–night cycle, minus a loss that grows with the difference between water and air temperature: <span class="water">Q = Q<sub>sun</sub> − λ (T − T<sub>air</sub>)</span>.</li>
+      <li><b>Coastal ocean.</b> A box outside the mouth catches the ebb and is flushed back toward ocean values, so some of what leaves on the ebb returns on the flood.</li>
+    </ul>
+    <h3>Checks it passes</h3>
+    <ul>
+      <li>Salt, heat and volume budgets close to rounding error, and a uniform tracer stays uniform under the tide.</li>
+      <li>With friction made linear, the tide matches the exact solution for a closed channel to within 0.5%.</li>
+      <li>With only river flow and stirring, salinity decays exponentially with the theoretical length scale. With only river flow and exchange flow, it follows Chatwin's (1976) solution, with the slope within 2% of theory.</li>
+      <li>A single column heated by the sun and cooled at night matches a separate integration of the same equations.</li>
+      <li>More river flow shortens the salt intrusion (roughly as river flow to the power −⅓ to −½) and strengthens the layering. Bigger tides weaken the layering.</li>
+      <li>Results change by a few percent when the number of boxes is halved or doubled.</li>
+    </ul>
+    <p>The test scripts sit beside this page in <code>tests/</code>.</p>
+    <h3>What it leaves out</h3>
+    <ul>
+      <li><b>The interface is fixed</b> at 42% of the depth. A real salt wedge has a sloping, moving interface, so the weak-tide end of the range is only qualitative.</li>
+      <li><b>One turbulence level for the whole estuary</b>, set by the average tidal current. Real mixing varies along the channel and through the tidal cycle.</li>
+      <li><b>The exchange flow is a formula, not a solved momentum balance.</b> The few centimetres of surface tilt that go with it are built into the formula and are not added to the sea level you see.</li>
+      <li><b>Estuary type</b> is read off the salinity difference between the layers divided by the mean salinity: under 0.1 well mixed, 0.1 to 0.5 partially mixed, 0.5 to 1 strongly stratified, over 1 salt wedge. The cut-offs are conventions, not sharp boundaries.</li>
+      <li><b>No wind, no side-to-side structure, no Earth rotation.</b> The channel can narrow and the bed can rise steadily toward the head, but there are no bars, holes or side branches, and no drying banks: the head is always kept deep enough to stay covered at low tide.</li>
+      <li><b>Linear equation of state</b> and a linear air–sea heat loss. All sunlight is absorbed in the surface layer.</li>
+      <li>The numbers are plausible for a medium-sized temperate estuary, but this is not a model of any particular place.</li>
+    </ul>
+    <h3>Reading</h3>
+    <ul>
+      <li>Knudsen, M. (1900). Ein hydrographischer Lehrsatz. <i>Annalen der Hydrographie und Maritimen Meteorologie</i>.</li>
+      <li>Hansen, D. V. and Rattray, M. (1965). Gravitational circulation in straits and estuaries. <i>Journal of Marine Research</i>.</li>
+      <li>Chatwin, P. C. (1976). Some remarks on the maintenance of the salinity distribution in estuaries. <i>Estuarine and Coastal Marine Science</i>.</li>
+      <li>MacCready, P. (2004). Toward a unified theory of tidally-averaged estuarine salinity structure. <i>Estuaries</i>.</li>
+      <li>MacCready, P. and Geyer, W. R. (2010). Advances in estuarine physics. <i>Annual Review of Marine Science</i>.</li>
+    </ul>
+  </div>
+</dialog>
+
+<script>
+/* MODEL-START */
+/* ===== ESTUARY MODEL CORE (no DOM; also runs in Node for the acceptance tests) ===== */
+(function (root) {
+  'use strict';
+  const G = 9.81, RHO = 1025, CP = 4000, ALPHA = 2.0e-4, BETA = 7.6e-4;
+  const M2 = 12.4206 * 3600, S2 = 12 * 3600, TWO_PI = 2 * Math.PI;
+  const NB1 = 72, BIN = M2 / NB1;                   // averaging bins: 72 per M2 cycle (about 10 min)
+  const NB2 = Math.round(2 * S2 / BIN);             // second pass: one day (removes S2 and the daily heating cycle)
+  const NHIST = 19;                                 // filtered totals kept for storage rates (3 h)
+
+  const DEFAULTS = {
+    // geometry
+    length: 60000, depth: 8, width: 800, taper: 1, shoal: 1,   // taper = head width / mouth width; shoal = head depth / mouth depth
+    // ocean and tide
+    tidalRange: 2.0, springNeap: 0, oceanS: 35, oceanT: 20,
+    // river
+    river: 150, riverT: 16, riverS: 0,
+    // atmosphere
+    solar: 200, airT: 20, lambda: 40, diurnal: true, evap: 0,   // evap in mm/day
+    // process switches (used by the explainer)
+    exchangeOn: true, mixingOn: true, heatOn: true, dispersionOn: true, riOn: false,
+    // coefficients
+    CD: 0.0026, a0: 0.028, Sc: 2.2, cEx: 1, cMix: 1, cKh: 0.035, KhBg: 5,
+    uMin: 0.05, shelfLength: 8000, shelfTau: 0.5 * 86400, fu: 0.42
+  };
+
+  class EstuaryModel {
+    constructor(N, params) {
+      this.N = N || 40;
+      this.p = Object.assign({}, DEFAULTS, params || {});
+      const n = this.N;
+      const A = (k) => new Float64Array(k);
+      this.eta = A(n); this.Su = A(n); this.Sl = A(n); this.Tu = A(n); this.Tl = A(n);
+      this.U2 = A(n); this.Wup = A(n); this.wm = A(n); this.conv = A(n);
+      this.Fs = A(n + 1); this.u = A(n + 1); this.Qbt = A(n + 1); this.Qex = A(n + 1); this.Qu = A(n + 1); this.Ql = A(n + 1);
+      this.Wc = A(n); this.Hc = A(n); this.Wf = A(n + 1); this.Hf = A(n + 1); this.xc = A(n);
+      this._F = [A(n + 1), A(n + 1), A(n + 1), A(n + 1)];   // face fluxes: Su, Sl, Tu, Tl
+      this._pad = A(n + 4); this._went = A(n); this._Vold = A(n); this._Vnew = A(n);
+      this.shelf = { Su: 0, Sl: 0, Tu: 0, Tl: 0 };
+      this.etaO = 0; this.UT = 0; this._amp = 0; this._sn = 0;
+      this._initAvg();
+      this.geometry();
+      this.reset();
+    }
+
+    /* ---------- geometry and time step ---------- */
+    geometry() {
+      const p = this.p, n = this.N;
+      this.dx = p.length / n;
+      const w = (x) => p.width * Math.pow(Math.max(p.taper, 0.02), x / p.length);
+      // the bed rises steadily from the mouth to the head. There is no wetting and drying, so the
+      // head is kept deep enough to stay covered at the lowest tide the settings allow.
+      const lowTide = 0.5 * p.tidalRange * (1 + p.springNeap);
+      this.headDepth = Math.min(p.depth, Math.max(p.depth * Math.min(1, p.shoal), 1.3 * lowTide + 1.2));
+      const h = (x) => p.depth + (this.headDepth - p.depth) * x / p.length;
+      for (let i = 0; i < n; i++) { this.xc[i] = (i + 0.5) * this.dx; this.Wc[i] = w(this.xc[i]); this.Hc[i] = h(this.xc[i]); }
+      for (let j = 0; j <= n; j++) { this.Wf[j] = w(j * this.dx); this.Hf[j] = h(j * this.dx); }
+      // gravity-wave limit (the forward-backward scheme is stable for c dt/dx <= 1),
+      // and an exact number of steps per averaging bin, so tidal averages are clean
+      const dtMax = Math.min(60, 0.5 * this.dx / Math.sqrt(G * p.depth));
+      this.stepsPerBin = Math.ceil(BIN / dtMax);
+      this.dt = BIN / this.stepsPerBin;
+    }
+
+    set(params) {
+      const geo = ['length', 'depth', 'width', 'taper', 'shoal', 'tidalRange', 'springNeap'].some(k => k in params && params[k] !== this.p[k]);
+      Object.assign(this.p, params);
+      if (geo) this.geometry();
+    }
+
+    reset() {
+      const p = this.p, n = this.N;
+      this.t = 0; this.etaO = 0; this._amp = 0.5 * p.tidalRange; this._sn = p.springNeap;
+      this.eta.fill(0); this.u.fill(0); this.Qbt.fill(0); this.Qex.fill(0); this.Qu.fill(0); this.Ql.fill(0);
+      this.Wup.fill(0); this.conv.fill(0); this.wm.fill(0);
+      const T0 = p.heatOn ? this.equilibriumT() : 0.5 * (p.oceanT + p.riverT);
+      let um = 0;
+      for (let i = 0; i < n; i++) {
+        const s = this.xc[i] / p.length;                        // 0 mouth, 1 head
+        const f = p.river > 0 ? Math.max(0, 1 - s / 0.75) : 1;  // salt reaches 3/4 of the way in (all the way if no river)
+        this.Su[i] = this.Sl[i] = p.riverS + (p.oceanS - p.riverS) * f;
+        this.Tu[i] = this.Tl[i] = p.oceanT + (T0 - p.oceanT) * Math.min(1, s * 2);
+        // first guess of tidal current amplitude (short-estuary standing wave)
+        const ua = 0.5 * p.tidalRange * (TWO_PI / M2) * (p.length - this.xc[i]) / this.Hc[i];
+        this.U2[i] = 0.5 * ua * ua; um += ua;
+      }
+      this.UT = Math.sqrt((um / n) * (um / n) + p.uMin * p.uMin);
+      this.shelf.Su = this.shelf.Sl = p.oceanS; this.shelf.Tu = this.shelf.Tl = p.oceanT;
+      this._resetAvg();
+    }
+
+    equilibriumT() { const p = this.p; return p.airT + p.solar / p.lambda; }
+
+    /* ---------- forcing ---------- */
+    oceanLevel(t) {
+      // _amp and _sn follow the tidal range and spring-neap settings (see step), so moving a slider
+      // changes the tide over about half an hour instead of making the sea level jump
+      return this._amp * (Math.sin(TWO_PI * t / M2) + this._sn * Math.sin(TWO_PI * t / S2));
+    }
+    solarFlux(t) {                                   // W/m2; daily mean = p.solar
+      const p = this.p;
+      if (!p.diurnal) return p.solar;
+      const s = Math.sin(TWO_PI * (t / 86400 - 0.25));          // sunrise 06:00, noon 12:00
+      return s > 0 ? p.solar * Math.PI * s : 0;
+    }
+    hourOfDay() { return ((this.t / 3600) % 24 + 24) % 24; }
+
+    /* ---------- one time step ---------- */
+    step() {
+      const p = this.p, n = this.N, dx = this.dx, dt = this.dt, t = this.t;
+      const fu = p.fu, fl = 1 - fu;
+      const eta = this.eta, u = this.u, Qbt = this.Qbt, Qex = this.Qex, Qu = this.Qu, Ql = this.Ql;
+      const Wc = this.Wc, Hc = this.Hc, Wf = this.Wf, Hf = this.Hf, sh = this.shelf;
+      const Su = this.Su, Sl = this.Sl, Tu = this.Tu, Tl = this.Tl;
+
+      /* 1. tide: momentum at box faces (semi-implicit quadratic friction) */
+      const ease = Math.min(1, dt / 1800);
+      this._amp += (0.5 * p.tidalRange - this._amp) * ease; this._sn += (p.springNeap - this._sn) * ease;
+      const etaO = this.oceanLevel(t);           // same time level as the sea levels inside
+      this.etaO = this.oceanLevel(t + dt);       // for display, at the time the step ends
+      for (let j = 0; j < n; j++) {
+        // at the mouth the ocean level sits on the face itself, half a box from the first sea-level point
+        const grad = j === 0 ? (eta[0] - etaO) / (0.5 * dx) : (eta[j] - eta[j - 1]) / dx;
+        u[j] = (u[j] - dt * G * grad) / (1 + dt * p.CD * Math.abs(u[j]) / Hf[j]);
+      }
+      u[n] = -p.river / (Wf[n] * Hf[n]);
+      for (let j = 0; j <= n; j++) Qbt[j] = u[j] * Wf[j] * Hf[j];
+
+      /* 2. continuity: sea level. Box volumes before and after */
+      const E = p.evap / 1000 / 86400;
+      const Vold = this._Vold, Vnew = this._Vnew;
+      for (let i = 0; i < n; i++) {
+        Vold[i] = Wc[i] * dx * (Hc[i] + eta[i]);
+        eta[i] += dt * ((Qbt[i] - Qbt[i + 1]) / (Wc[i] * dx) - E);
+        Vnew[i] = Wc[i] * dx * (Hc[i] + eta[i]);
+      }
+
+      /* 3. tidal current strength (running mean of u^2 over about one tidal cycle) */
+      const U2 = this.U2, kf = dt / M2;
+      let um = 0;
+      for (let i = 0; i < n; i++) { const uc = 0.5 * (u[i] + u[i + 1]); U2[i] += (uc * uc - U2[i]) * kf; um += Math.sqrt(2 * U2[i]); }
+      // one estuary-wide tidal current amplitude sets the turbulence level (as in the classical theory)
+      const UT = Math.sqrt((um / n) * (um / n) + p.uMin * p.uMin), UT2 = UT * UT;
+      this.UT = UT;
+
+      /* 4. exchange flow at faces: driven by the along-estuary density gradient,
+            resisted by tidal turbulence (Hansen & Rattray 1965; MacCready 2004) */
+      const bO = BETA * p.oceanS - ALPHA * p.oceanT, bR = BETA * p.riverS - ALPHA * p.riverT;
+      const dbTot = Math.max(Math.abs(bO - bR), 1e-5);
+      const bS = BETA * (fu * sh.Su + fl * sh.Sl) - ALPHA * (fu * sh.Tu + fl * sh.Tl);
+      let bPrev = bS, strPrev = Math.max(0, BETA * (sh.Sl - sh.Su) - ALPHA * (sh.Tl - sh.Tu));
+      const wm = this.wm, went = this._went;
+      const dx0 = 0.5 * (dx + p.shelfLength);          // centre-to-centre distance across the mouth
+      for (let i = 0; i < n; i++) {
+        const b = BETA * (fu * Su[i] + fl * Sl[i]) - ALPHA * (fu * Tu[i] + fl * Tl[i]);
+        const str = Math.max(0, BETA * (Sl[i] - Su[i]) - ALPHA * (Tl[i] - Tu[i]));
+        // optional: layering damps turbulence (bulk Richardson number; Munk & Anderson 1948)
+        const Ri = p.riOn ? G * str * 0.5 * Hc[i] / UT2 : 0;
+        const wt = p.cMix * 2 * p.a0 * p.CD * UT / p.Sc * Math.pow(1 + 3.33 * Ri, -1.5);   // turbulent exchange velocity
+        wm[i] = p.mixingOn ? wt : 0;
+        went[i] = wt;
+        if (p.exchangeOn) {
+          const H = Hf[i];
+          const Rif = p.riOn ? G * 0.5 * (str + strPrev) * 0.5 * H / UT2 : 0;
+          const KM = p.a0 * p.CD * UT * H / Math.sqrt(1 + 10 * Rif);
+          const uE = G * ((bPrev - b) / (i === 0 ? dx0 : dx)) * H * H * H / (48 * KM);
+          const Qhr = p.cEx * 0.26 * Wf[i] * H * uE;
+          const Qcap = 0.25 * Wf[i] * H * Math.sqrt(G * dbTot * H);   // lock-exchange speed limit
+          Qex[i] = Qhr / Math.sqrt(1 + (Qhr / Qcap) * (Qhr / Qcap));
+        } else Qex[i] = 0;
+        bPrev = b; strPrev = str;
+      }
+      Qex[n] = 0;
+      // Net deep inflow through any section has to be lifted into the upper layer by turbulence
+      // somewhere landward of it. (A deep inflow that only cancels the river's share of the lower
+      // layer needs no lifting: that is an arrested salt wedge.)
+      let lift = 0;
+      for (let j = n - 1; j >= 0; j--) {
+        lift += went[j] * Wc[j] * dx;
+        const hi = fl * p.river + lift;
+        if (Qex[j] > hi) Qex[j] = hi; else if (Qex[j] < -lift) Qex[j] = -lift;
+      }
+      for (let j = 0; j <= n; j++) { Qu[j] = fu * Qbt[j] - Qex[j]; Ql[j] = fl * Qbt[j] + Qex[j]; }
+      const Wup = this.Wup;
+      for (let i = 0; i < n; i++) Wup[i] = Qex[i] - Qex[i + 1] + fl * E * Wc[i] * dx;
+
+      /* 5. tracer fluxes at faces (flux-limited, van Leer) plus tidal dispersion */
+      const Vs = p.width * p.depth * p.shelfLength;
+      const fields = [[Su, sh.Su, p.riverS, Qu, fu], [Sl, sh.Sl, p.riverS, Ql, fl], [Tu, sh.Tu, p.riverT, Qu, fu], [Tl, sh.Tl, p.riverT, Ql, fl]];
+      const pad = this._pad;
+      for (let k = 0; k < 4; k++) {
+        const phi = fields[k][0], Q = fields[k][3], f = fields[k][4], F = this._F[k];
+        pad[0] = pad[1] = fields[k][1]; pad[n + 2] = pad[n + 3] = fields[k][2];
+        for (let i = 0; i < n; i++) pad[i + 2] = phi[i];
+        for (let j = 0; j <= n; j++) {
+          const q = Q[j]; let pu, pd, puu, vol;
+          if (q >= 0) { pu = pad[j + 1]; pd = pad[j + 2]; puu = pad[j]; vol = j === 0 ? f * Vs : f * Vold[j - 1]; }
+          else { pu = pad[j + 2]; pd = pad[j + 1]; puu = pad[j + 3]; vol = j === n ? 1e30 : f * Vold[j]; }
+          const d1 = pu - puu, d2 = pd - pu;
+          let face = pu;
+          if (d1 * d2 > 0) face += 0.5 * (1 - Math.min(1, Math.abs(q) * dt / vol)) * 2 * d1 * d2 / (d1 + d2);
+          let flux = q * face;
+          if (j < n && p.dispersionOn) {
+            const Kh = p.KhBg + p.cKh * UT * Wf[j];
+            flux -= Kh * f * Wf[j] * Hf[j] * (pad[j + 2] - pad[j + 1]) / (j === 0 ? dx0 : dx);
+          }
+          F[j] = flux;
+        }
+      }
+
+      const Fs = this.Fs; for (let j = 0; j <= n; j++) Fs[j] = this._F[0][j] + this._F[1][j];   // total salt flux, for diagnostics
+
+      /* 6. update tracers (flux form: conserves salt and heat exactly) */
+      const qsw = p.heatOn ? this.solarFlux(t) : 0;
+      let surf = 0, nconv = 0;
+      const F = this._F, conv = this.conv;
+      for (let i = 0; i < n; i++) {
+        const area = Wc[i] * dx, M = wm[i] * area, w = Wup[i];
+        const VuO = fu * Vold[i], VlO = fl * Vold[i], VuN = fu * Vnew[i], VlN = fl * Vnew[i];
+        const qnet = p.heatOn ? qsw - p.lambda * (Tu[i] - p.airT) : 0;
+        surf += qnet * area;
+        const vS = (w > 0 ? w * Sl[i] : w * Su[i]) + M * (Sl[i] - Su[i]);
+        const vT = (w > 0 ? w * Tl[i] : w * Tu[i]) + M * (Tl[i] - Tu[i]);
+        let su = (VuO * Su[i] + dt * (F[0][i] - F[0][i + 1] + vS)) / VuN;
+        let sl = (VlO * Sl[i] + dt * (F[1][i] - F[1][i + 1] - vS)) / VlN;
+        let tu = (VuO * Tu[i] + dt * (F[2][i] - F[2][i + 1] + vT + qnet * area / (RHO * CP) - E * area * Tu[i])) / VuN;
+        let tl = (VlO * Tl[i] + dt * (F[3][i] - F[3][i + 1] - vT)) / VlN;
+        // convective adjustment: dense water over light water mixes at once
+        if (BETA * (su - sl) - ALPHA * (tu - tl) > 1e-9) {
+          su = sl = fu * su + fl * sl; tu = tl = fu * tu + fl * tl; conv[i] = 1; nconv++;
+        } else conv[i] *= 0.98;
+        Su[i] = su; Sl[i] = sl; Tu[i] = tu; Tl[i] = tl;
+      }
+
+      /* 7. coastal ocean box outside the mouth: receives the ebb, is flushed by the shelf */
+      const kr = dt / p.shelfTau, oc = [p.oceanS, p.oceanS, p.oceanT, p.oceanT], keys = ['Su', 'Sl', 'Tu', 'Tl'];
+      for (let k = 0; k < 4; k++) {
+        const q = fields[k][3][0], f = fields[k][4], v = sh[keys[k]];
+        sh[keys[k]] = v + dt * (-F[k][0] + (q > 0 ? q * oc[k] : q * v)) / (f * Vs) + kr * (oc[k] - v);
+      }
+
+      this.t = t + dt;
+      this._accumulate(surf, nconv);
+    }
+
+    /* ---------- totals ---------- */
+    totals() {
+      const n = this.N, fu = this.p.fu, fl = 1 - fu; let V = 0, S = 0, T = 0, A = 0;
+      for (let i = 0; i < n; i++) {
+        const a = this.Wc[i] * this.dx, v = a * (this.Hc[i] + this.eta[i]);
+        V += v; A += a; S += v * (fu * this.Su[i] + fl * this.Sl[i]); T += v * (fu * this.Tu[i] + fl * this.Tl[i]);
+      }
+      return { volume: V, salt: S, heat: T, area: A };
+    }
+
+    /* ---------- tidal averaging: running mean over one M2 cycle, then over one day ---------- */
+    _initAvg() {
+      const n = this.N;
+      this._spec = { Su: n, Sl: n, Tu: n, Tl: n, eta: n, wm: n, Wup: n, Qu: n + 1, Ql: n + 1, Qex: n + 1, Qbt: n + 1, Fs: n + 1, sc: 16 };
+      this._acc = {}; this._s1 = {}; this._r1 = {}; this._s2 = {}; this._r2 = {}; this.mean = {};
+      for (const k in this._spec) {
+        const L = this._spec[k];
+        this._acc[k] = new Float64Array(L); this.mean[k] = new Float64Array(L);
+        this._s1[k] = new Float64Array(L); this._r1[k] = new Float64Array(L * NB1);
+        this._s2[k] = new Float64Array(L); this._r2[k] = new Float64Array(L * NB2);
+      }
+      this._sc = new Float64Array(16);
+      this._hist = new Float64Array(3 * NHIST);
+    }
+    _resetAvg() {
+      for (const k in this._spec) { this._acc[k].fill(0); this._s1[k].fill(0); this._r1[k].fill(0); this._s2[k].fill(0); this._r2[k].fill(0); }
+      this._accN = 0; this._h1 = 0; this._c1 = 0; this._h2 = 0; this._c2 = 0; this._hh = 0; this._hc = 0; this.meanReady = false;
+      for (const k of ['Su', 'Sl', 'Tu', 'Tl', 'eta']) this.mean[k].set(this[k]);
+      for (const k of ['wm', 'Wup', 'Qu', 'Ql', 'Qex', 'Qbt', 'Fs', 'sc']) this.mean[k].fill(0);
+    }
+    _accumulate(surf, nconv) {
+      const a = this._acc, F = this._F, sc = this._sc, p = this.p;
+      // scalars: mouth fluxes (positive = into the estuary), surface heating, river, totals
+      const tt = this.totals();
+      sc[0] = F[0][0]; sc[1] = F[1][0]; sc[2] = F[2][0]; sc[3] = F[3][0];
+      sc[4] = this.Qu[0]; sc[5] = this.Ql[0]; sc[6] = surf; sc[7] = p.river; sc[8] = p.river * p.riverS; sc[9] = p.river * p.riverT;
+      sc[10] = Math.abs(this.etaO); sc[11] = nconv; sc[12] = tt.volume; sc[13] = tt.salt / tt.volume; sc[14] = tt.heat / tt.volume; sc[15] = this.t;
+      for (const k in this._spec) { const src = k === 'sc' ? sc : this[k], d = a[k]; for (let i = 0; i < d.length; i++) d[i] += src[i]; }
+      if (++this._accN >= this.stepsPerBin) {
+        // The second pass only takes values from the first once that holds a whole tidal cycle,
+        // so a part-cycle average of the tidal flow never leaks into the result.
+        const h1 = this._h1, f1 = this._c1 === NB1, h2 = this._h2, f2 = this._c2 === NB2;
+        const c1 = f1 ? NB1 : this._c1 + 1, full1 = c1 === NB1, c2 = full1 ? (f2 ? NB2 : this._c2 + 1) : 0;
+        for (const k in this._spec) {
+          const L = this._spec[k], d = a[k], r1 = this._r1[k], s1 = this._s1[k], r2 = this._r2[k], s2 = this._s2[k], m = this.mean[k];
+          const o1 = h1 * L, o2 = h2 * L;
+          for (let i = 0; i < L; i++) {
+            const v = d[i] / this._accN; d[i] = 0;
+            s1[i] += v - (f1 ? r1[o1 + i] : 0); r1[o1 + i] = v;
+            const m1 = s1[i] / c1;
+            if (full1) { s2[i] += m1 - (f2 ? r2[o2 + i] : 0); r2[o2 + i] = m1; m[i] = s2[i] / c2; } else m[i] = m1;
+          }
+        }
+        this._h1 = (h1 + 1) % NB1; this._c1 = c1; this._accN = 0;
+        if (full1) { this._h2 = (h2 + 1) % NB2; this._c2 = c2; }
+        this.meanReady = this._c2 === NB2;          // true once both passes are full, about 36 hours after a reset
+        // short history of the filtered mean salinity and temperature, for storage rates
+        const o = 3 * this._hh, ms = this.mean.sc;
+        this._hist[o] = ms[13]; this._hist[o + 1] = ms[14]; this._hist[o + 2] = ms[15];
+        this._hh = (this._hh + 1) % NHIST; if (this._hc < NHIST) this._hc++;
+      }
+    }
+
+    /* ---------- diagnostics (tidally averaged) ---------- */
+    diagnostics() {
+      const p = this.p, n = this.N, m = this.mean, fu = p.fu, fl = 1 - fu, sc = m.sc, tt = this.totals();
+      // salt intrusion length: where bottom salinity falls to 2
+      let X2 = p.length;
+      for (let i = 0; i < n; i++) if (m.Sl[i] < 2) {
+        X2 = i === 0 ? 0 : this.xc[i - 1] + (m.Sl[i - 1] - 2) / (m.Sl[i - 1] - m.Sl[i]) * this.dx; break;
+      }
+      // layering over the salty reach
+      let dS = 0, Sb = 0, w = 0, Tu = 0, Tl = 0, vol = 0, Smean = 0;
+      for (let i = 0; i < n; i++) {
+        const v = this.Wc[i] * this.Hc[i];
+        if (this.xc[i] <= Math.max(X2, this.dx)) { dS += v * (m.Sl[i] - m.Su[i]); Sb += v * (fu * m.Su[i] + fl * m.Sl[i]); w += v; }
+        Tu += v * m.Tu[i]; Tl += v * m.Tl[i]; Smean += v * (fu * m.Su[i] + fl * m.Sl[i]); vol += v;
+      }
+      dS /= w; Sb /= w; Tu /= vol; Tl /= vol; Smean /= vol;
+      const ratio = Sb > 0.5 ? Math.max(0, dS) / Sb : 0;
+      const type = ratio > 1 ? 'Salt wedge' : ratio > 0.5 ? 'Strongly stratified' : ratio > 0.1 ? 'Partially mixed' : 'Well mixed';
+      // where the deep inflow is strongest
+      let jm = 1, exMin = 0, exMax = 0; for (let j = 2; j < n; j++) if (m.Ql[j] > m.Ql[jm]) jm = j;
+      for (let j = 1; j < n; j++) { exMin = Math.min(exMin, m.Qex[j]); exMax = Math.max(exMax, m.Qex[j]); }
+      const reversed = -exMin > Math.max(1, exMax);      // inverse estuary: surface in, deep out
+      // Knudsen's relation, tested halfway up the salty reach. (Nearer the mouth the tide's
+      // back-and-forth carries much of the salt, and the relation does not hold.)
+      const jx = Math.max(1, Math.min(n - 1, Math.round(0.5 * X2 / this.dx)));
+      const Qin = m.Ql[jx], Qout = -m.Qu[jx];
+      const Sin = 0.5 * (m.Sl[jx - 1] + m.Sl[jx]), Sout = 0.5 * (m.Su[jx - 1] + m.Su[jx]);
+      // tidally averaged volume and river flow (the instantaneous ones until the averages have filled)
+      const ready = this.meanReady;
+      const Vbar = ready ? sc[12] : tt.volume, Qr = ready ? sc[7] : p.river;
+      const knudsenQin = (Sin - Sout) > 0.05 ? Qr * Sout / (Sin - Sout) : NaN;
+      const saltTide = m.Fs[jx] - (m.Ql[jx] * Sin + m.Qu[jx] * Sout), saltNet = m.Fs[jx] + (ready ? sc[8] : p.river * p.riverS);
+      // fresh water stored and flushing time
+      const fresh = p.oceanS > 0 ? Vbar * (1 - Smean / p.oceanS) : 0;
+      const flushDays = Qr > 0 ? fresh / Qr / 86400 : Infinity;
+      // budgets for the estuary-mean value <C>:  V d<C>/dt = ocean exchange + river (+ surface)
+      const Tbar = sc[14], Sbar = sc[13], Q0 = sc[4] + sc[5], V = sc[12], rc = RHO * CP / tt.area;
+      let dSdt = NaN, dTdt = NaN;
+      if (this._hc === NHIST) {
+        const o0 = 3 * this._hh, o1 = 3 * ((this._hh + NHIST - 1) % NHIST), span = this._hist[o1 + 2] - this._hist[o0 + 2];
+        dSdt = (this._hist[o1] - this._hist[o0]) / span; dTdt = (this._hist[o1 + 1] - this._hist[o0 + 1]) / span;
+      }
+      const heat = { surface: sc[6] / tt.area, river: rc * (sc[9] - Tbar * sc[7]), ocean: rc * (sc[2] + sc[3] - Tbar * Q0), storage: rc * V * dTdt };
+      const salt = { river: sc[8] - Sbar * sc[7], ocean: sc[0] + sc[1] - Sbar * Q0, storage: V * dSdt };
+      let ut = 0; for (let i = 0; i < n; i++) ut = Math.max(ut, Math.sqrt(2 * this.U2[i]));
+      return { X2, dS, Sbar: Sb, ratio, type, Qin, Qout, Sin, Sout, knudsenQin, saltTide, saltNet, xEx: jx * this.dx, QinMax: m.Ql[jm], xMax: jm * this.dx, riverMean: Qr, reversed, QexMin: exMin, flushDays, Tu, Tl, Tbar, Smean,
+        heat, salt, Teq: this.equilibriumT(), tidalCurrent: ut, UT: this.UT, ready, convecting: sc[11], area: tt.area, volume: tt.volume, meanDepth: Vbar / tt.area };
+    }
+  }
+
+  EstuaryModel.DEFAULTS = DEFAULTS;
+  EstuaryModel.CONST = { G, RHO, CP, ALPHA, BETA, M2, S2, BIN, NB1, NB2 };
+  root.EstuaryModel = EstuaryModel;
+  if (typeof module !== 'undefined' && module.exports) module.exports = EstuaryModel;
+})(typeof window !== 'undefined' ? window : globalThis);
+/* MODEL-END */
+</script>
+<script>
+/* ===== APP: stepping, drawing, charts, controls, explainer ===== */
+(function () {
+  'use strict';
+  const Model = window.EstuaryModel, K = Model.CONST, DEF = Model.DEFAULTS;
+  const $ = (id) => document.getElementById(id);
+  const N = 40;
+  const model = new Model(N);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const fmt = (v, d) => { if (!Number.isFinite(v)) return '–'; const s = v.toFixed(d === undefined ? 1 : d); return /^-0(\.0*)?$/.test(s) ? s.slice(1) : s.replace('-', '−'); };
+  const sgn = (v, d) => { const s = Math.abs(v).toFixed(d === undefined ? 1 : d); return (/^0(\.0*)?$/.test(s) ? '' : v > 0 ? '+' : '−') + s; };
+
+  const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  /* ---------- state ---------- */
+  const S = { running: true, speed: 3600, view: 'live', field: 'S', mode: 'guide', step: 0, overlay: {}, carry: 0, busy: false,
+    riverBase: DEF.river, pulse: null, preset: 'typical', lookFor: '', forced: false, started: false };
+  const TSK = ['t', 'lo', 'hi', 'river', 'X2', 'dS', 'Tu', 'Tl'];
+  const TS = { t: [], lo: [], hi: [], river: [], X2: [], dS: [], Tu: [], Tl: [], next: 0, emin: 0, emax: 0, MAX: 24 * 45 };
+  let lastDiag = null;
+  // timing of the tide, measured as the model runs (for the explainer): high water at mouth and head, turn of the current
+  const TD = { e0: 0, e1: 0, h0: 0, h1: 0, u0: 0, tMouth: NaN, vMouth: NaN, lag: NaN, ratio: NaN, turn: NaN };
+  function clearTide() { TD.e0 = TD.e1 = TD.h0 = TD.h1 = TD.u0 = 0; TD.tMouth = TD.vMouth = TD.lag = TD.ratio = TD.turn = NaN; }
+  const theme = {};
+  function readTheme() {
+    const cs = getComputedStyle(document.documentElement);
+    ['paper', 'surface', 'surface-2', 'ink', 'ink-2', 'muted', 'line', 'grid', 'land', 'land-edge', 'bed', 'sky', 'accent', 'upper', 'lower', 'warm', 'cool', 'sun']
+      .forEach(k => { theme[k] = cs.getPropertyValue('--' + k).trim(); });
+    theme.dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  }
+
+  /* ---------- colour ramps: one hue each, light to dark ---------- */
+  const RAMPS = {
+    S: ['#edf5e6', '#a5d6c9', '#4a9bb8', '#163c6e'],
+    T: ['#fff4c9', '#fdc160', '#ee6c3a', '#9e1530'],
+    R: ['#f3ecf8', '#bda3d9', '#7151ad', '#2e1f5e']
+  };
+  const LUT = {};
+  (function buildLUT() {
+    const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    for (const k in RAMPS) {
+      const st = RAMPS[k].map(hex), out = [];
+      for (let i = 0; i < 128; i++) {
+        const f = i / 127 * (st.length - 1), a = Math.min(st.length - 2, Math.floor(f)), w = f - a;
+        out.push('rgb(' + [0, 1, 2].map(c => Math.round(st[a][c] + (st[a + 1][c] - st[a][c]) * w)).join(',') + ')');
+      }
+      LUT[k] = out;
+    }
+  })();
+  const density = (s, t) => 1000 + 1000 * (K.BETA * s - K.ALPHA * (t - 10));
+  function fieldRange() {
+    const p = model.p;
+    if (S.field === 'S') { let hi = Math.max(35, p.oceanS); for (let i = 0; i < N; i++) hi = Math.max(hi, model.mean.Sl[i]); return [0, Math.ceil(hi - 1e-6)]; }   // above 35 only in a hypersaline (evaporating) estuary
+    const tl = Math.floor(Math.min(p.riverT, p.oceanT, p.heatOn ? p.airT : 99) - 1), th = Math.ceil(Math.max(p.riverT, p.oceanT, p.heatOn ? model.equilibriumT() : -99) + 1);
+    if (S.field === 'T') {      // widen if the water itself is outside the range its sources suggest (after a sudden change of weather)
+      let lo = tl, hi = th; const m = model.mean;
+      for (let i = 0; i < N; i++) { lo = Math.min(lo, m.Tu[i], m.Tl[i]); hi = Math.max(hi, m.Tu[i], m.Tl[i]); }
+      return [Math.floor(lo), Math.ceil(hi)];
+    }
+    return [Math.floor(density(p.riverS, th)), Math.ceil(density(p.oceanS, tl))];
+  }
+  const FIELD = { S: { name: 'Salinity', unit: '' }, T: { name: 'Temperature', unit: ' °C' }, R: { name: 'Density', unit: ' kg/m³' } };
+  function fieldVal(src, i, upper) {
+    const s = upper ? src.Su[i] : src.Sl[i], t = upper ? src.Tu[i] : src.Tl[i];
+    return S.field === 'S' ? s : S.field === 'T' ? t : density(s, t);
+  }
+  function colour(v, r) { return LUT[S.field][clamp(Math.round((v - r[0]) / (r[1] - r[0]) * 127), 0, 127)]; }
+
+  /* ---------- particles ---------- */
+  const PART = [];
+  function spawn(pt, anywhere) {
+    pt.x = Math.random() * model.p.length; pt.k = Math.random() < model.p.fu ? 0 : 1; pt.z = 0.12 + 0.76 * Math.random();
+    pt.age = anywhere ? 1 : 0; pt.sx = NaN; pt.sy = NaN;
+  }
+  function initParticles() { PART.length = 0; for (let i = 0; i < 110; i++) { const pt = {}; spawn(pt, true); PART.push(pt); } }
+  const dispU = new Float64Array(N), dispL = new Float64Array(N);
+  let simElapsed = 0;
+
+  /* ---------- stepping ---------- */
+  function riverNow() {
+    const pu = S.pulse; if (!pu) return S.riverBase;
+    const d = (model.t - pu.t0) / 86400;
+    if (d > 12) { S.pulse = null; return S.riverBase; }
+    const shape = d < 0.25 ? d / 0.25 : d < 2 ? 1 : Math.exp(-(d - 2) / 1.5);
+    return S.riverBase + (pu.peak - S.riverBase) * shape;
+  }
+  function stepOnce(live) {
+    model.p.river = riverNow();
+    model.step();
+    const dt = model.dt, p = model.p;
+    simElapsed += dt;
+    if (live) {
+      const fu = p.fu, fl = 1 - fu;
+      for (let i = 0; i < N; i++) {
+        const a = model.Wc[i] * model.Hc[i];
+        dispU[i] += 0.5 * (model.Qu[i] + model.Qu[i + 1]) / (fu * a) * dt;
+        dispL[i] += 0.5 * (model.Ql[i] + model.Ql[i + 1]) / (fl * a) * dt;
+      }
+    }
+    const e = model.etaO; if (e < TS.emin) TS.emin = e; if (e > TS.emax) TS.emax = e;
+    // the previous step was high water if the level rose into it and has not risen since
+    const h = model.eta[N - 1], u0 = model.u[0], tp = model.t - dt, half = 0.5 * K.M2;
+    if (TD.e1 > TD.e0 && TD.e1 >= e && TD.e1 > 0) { TD.tMouth = tp; TD.vMouth = TD.e1; }
+    if (TD.h1 > TD.h0 && TD.h1 >= h && TD.h1 > 0 && tp - TD.tMouth >= 0 && tp - TD.tMouth < half) { TD.lag = tp - TD.tMouth; TD.ratio = TD.h1 / TD.vMouth; }
+    if (TD.u0 > 0 && u0 <= 0 && Number.isFinite(TD.tMouth)) { let d = model.t - TD.tMouth; if (d > half) d -= K.M2; TD.turn = d; }
+    TD.e0 = TD.e1; TD.e1 = e; TD.h0 = TD.h1; TD.h1 = h; TD.u0 = u0;
+    if (model.t >= TS.next) sample();
+  }
+  function sample() {
+    const g = model.diagnostics();
+    TS.t.push(model.t / 86400); TS.lo.push(TS.emin); TS.hi.push(TS.emax); TS.river.push(model.p.river);
+    TS.X2.push(g.X2 / 1000); TS.dS.push(g.dS); TS.Tu.push(g.Tu); TS.Tl.push(g.Tl);
+    if (TS.t.length > TS.MAX) for (const k of TSK) TS[k].shift();
+    TS.emin = TS.emax = model.etaO; TS.next = model.t + 3600;
+  }
+  function clearSeries() { for (const k of TSK) TS[k].length = 0; TS.next = model.t; TS.emin = TS.emax = 0; }
+
+  // fast-forward without drawing; resolves when done
+  function spin(days) {
+    return new Promise((resolve) => {
+      const target = model.t + days * 86400; S.busy = true; $('veil').classList.remove('hidden');
+      (function chunk() {
+        const t0 = performance.now();
+        while (model.t < target && performance.now() - t0 < 24) for (let k = 0; k < 200 && model.t < target; k++) stepOnce(false);
+        if (model.t < target) setTimeout(chunk, 0);
+        else { S.busy = false; $('veil').classList.add('hidden'); dispU.fill(0); dispL.fill(0); simElapsed = 0; lastDiag = model.diagnostics(); resolve(); }
+      })();
+    });
+  }
+
+  /* ---------- canvas helpers ---------- */
+  function fit(cv, cssH) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), w = cv.parentNode.clientWidth - (cv.dataset.pad ? +cv.dataset.pad : 0);
+    cv.style.height = cssH + 'px';
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(cssH * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(cssH * dpr); }
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h: cssH };
+  }
+  const SANS = "'Barlow', system-ui, sans-serif", SERIF = "'Source Serif 4', Georgia, serif";
+  function arrow(ctx, x0, y0, x1, y1, col, lw, halo) {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy); if (len < 2.5) return;
+    const ux = dx / len, uy = dy / len, hd = Math.min(7, len * 0.55) * (lw > 2 ? 1.3 : 1);
+    const draw = (c, w, grow) => {
+      ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - ux * hd * 0.8, y1 - uy * hd * 0.8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - ux * hd - uy * hd * 0.5, y1 - uy * hd + ux * hd * 0.5);
+      ctx.lineTo(x1 - ux * hd + uy * hd * 0.5, y1 - uy * hd - ux * hd * 0.5); ctx.closePath(); ctx.fill();
+      if (grow) { ctx.lineWidth = grow; ctx.stroke(); }
+    };
+    if (halo) draw(halo, lw + 2.4, 2.4);
+    draw(col, lw, 0);
+  }
+  function tag(ctx, text, x, y, opt) {
+    opt = opt || {};
+    ctx.font = opt.font || ('500 12.5px ' + SANS);
+    const w = ctx.measureText(text).width, padX = 5, h = 18;
+    let bx = opt.align === 'right' ? x - w - 2 * padX : opt.align === 'center' ? x - w / 2 - padX : x;
+    bx = clamp(bx, 2, (opt.maxX || 1e9) - w - 2 * padX - 2);
+    ctx.fillStyle = opt.bg || (theme.dark ? 'rgba(16,29,40,0.86)' : 'rgba(255,255,255,0.9)');
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, y - h / 2, w + 2 * padX, h, 4); else ctx.rect(bx, y - h / 2, w + 2 * padX, h); ctx.fill();
+    ctx.fillStyle = opt.color || theme.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, bx + padX, y + 0.5);
+  }
+  function niceCeil(v) { const e = Math.pow(10, Math.floor(Math.log10(v))), m = v / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; }
+  function niceFine(v) { const e = Math.pow(10, Math.floor(Math.log10(v))), m = v / e; return (m <= 1 ? 1 : m <= 1.5 ? 1.5 : m <= 2 ? 2 : m <= 3 ? 3 : m <= 5 ? 5 : m <= 7.5 ? 7.5 : 10) * e; }
+
+  /* ---------- the estuary picture: long section above, plan below ---------- */
+  const view = $('view');
+  let G = null;                       // geometry of the last draw, for hover
+  let vrefLive = 0.5, vrefMean = 0.05, wref = 1e-5, spinPhase = 0;
+  function drawView() {
+    const wrapW = view.parentNode.clientWidth;
+    const small = wrapW < 620;
+    const cssH = small ? Math.round(clamp(wrapW * 0.62, 210, Math.max(210, window.innerHeight * 0.4))) : Math.round(clamp(wrapW * 0.5, 300, 470));
+    const { ctx, w: W, h: H } = fit(view, cssH);
+    const p = model.p, mean = S.view === 'mean', src = mean ? model.mean : model, fu = p.fu, fl = 1 - fu;
+    const xM = W * (small ? 0.12 : 0.13), xH = W * 0.93;
+    const yS = H * 0.27, yB = H * 0.66, ySec = H * 0.725, yP0 = H * 0.775, yP1 = H - 6;
+    const ppm = (yB - yS) / p.depth, r = fieldRange();
+    const xc = (i) => xM + (i + 0.5) / N * (xH - xM), xOf = (m) => xM + m / p.length * (xH - xM);
+    const etaO = mean ? 0 : model.etaO;
+    const hd = model.headDepth, bedAt = (m) => yS + (p.depth + (hd - p.depth) * clamp(m / p.length, 0, 1)) * ppm;   // the bed rises toward the head
+    G = { W, H, xM, xH, yS, yB, ppm, small, bedPx: (xpx) => bedAt((xpx - xM) / (xH - xM) * p.length) };
+
+    /* sky */
+    ctx.fillStyle = theme.sky; ctx.fillRect(0, 0, W, H);
+    const showSky = p.heatOn && (S.field === 'T' || S.overlay.heat);
+    const hr = model.hourOfDay(), daylight = p.diurnal ? clamp(Math.sin(Math.PI * (hr - 6) / 12), 0, 1) : 1;
+    if (showSky && !mean && p.diurnal) { ctx.fillStyle = 'rgba(8,20,40,' + (0.16 * (1 - daylight)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, ySec); }
+    if (showSky) {
+      if (mean || !p.diurnal) { ctx.fillStyle = theme.sun; ctx.beginPath(); ctx.arc(W * 0.5, H * 0.07, 8, 0, 7); ctx.fill(); }
+      else {
+        const day = hr >= 6 && hr < 18, f = day ? (hr - 6) / 12 : ((hr + 6) % 24) / 12;
+        const sx = W * (0.2 + 0.6 * f), sy = H * 0.2 - Math.sin(Math.PI * f) * H * 0.14;
+        if (day) { ctx.fillStyle = theme.sun; ctx.beginPath(); ctx.arc(sx, sy, 8, 0, 7); ctx.fill(); }
+        else { ctx.fillStyle = theme.dark ? '#c9d6df' : '#9fb1bd'; ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 7); ctx.fill(); ctx.fillStyle = theme.sky; ctx.beginPath(); ctx.arc(sx + 3.5, sy - 2, 6, 0, 7); ctx.fill(); }
+      }
+    }
+
+    /* outline points: ocean edge, mouth, boxes, head, river edge */
+    const pts = [];
+    pts.push({ x: 0, e: etaO, bed: ySec - 1 });
+    pts.push({ x: xM, e: 0.5 * (etaO + src.eta[0]), bed: yB });
+    for (let i = 0; i < N; i++) pts.push({ x: xc(i), e: src.eta[i], bed: bedAt(model.xc[i]) });
+    pts.push({ x: xH, e: src.eta[N - 1], bed: bedAt(p.length) });
+    pts.push({ x: W, e: src.eta[N - 1], bed: yS + 0.5 * hd * ppm });
+    for (const q of pts) { q.top = yS - q.e * ppm; q.mid = q.top + fu * (q.bed - q.top); }
+
+    /* colour gradients along the channel, one per layer */
+    const sh = model.shelf;
+    const val = (s, t) => S.field === 'S' ? s : S.field === 'T' ? t : density(s, t);
+    const grad = (upper) => {
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, colour(val(p.oceanS, p.oceanT), r));
+      g.addColorStop(xM * 0.6 / W, colour(upper ? val(sh.Su, sh.Tu) : val(sh.Sl, sh.Tl), r));
+      for (let i = 0; i < N; i++) g.addColorStop(xc(i) / W, colour(fieldVal(src, i, upper), r));
+      g.addColorStop(Math.min(1, (xH + (W - xH) * 0.7) / W), colour(p.river > 0 ? val(p.riverS, p.riverT) : fieldVal(src, N - 1, upper), r));
+      return g;
+    };
+    const gU = grad(true), gL = grad(false);
+    const path = (key) => pts.forEach((q, i) => i ? ctx.lineTo(q.x, q[key]) : ctx.moveTo(q.x, q[key]));
+    const back = (key, off) => { for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].x, pts[i][key] + (off || 0)); };
+
+    /* bed, then the two layers */
+    ctx.fillStyle = theme.bed; ctx.beginPath(); ctx.moveTo(0, ySec); pts.forEach(q => ctx.lineTo(q.x, q.bed)); ctx.lineTo(W, ySec); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = gL; ctx.beginPath(); path('mid'); back('bed'); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = gU; ctx.beginPath(); path('top'); back('mid', 0.5); ctx.closePath(); ctx.fill();
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1; ctx.beginPath(); path('mid'); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = theme.dark ? 'rgba(227,236,241,0.8)' : 'rgba(16,34,46,0.75)'; ctx.lineWidth = 1.4; ctx.beginPath(); path('top'); ctx.stroke();
+    ctx.strokeStyle = theme['land-edge']; ctx.lineWidth = 1.2; ctx.beginPath(); path('bed'); ctx.stroke();
+    if (!mean) { ctx.strokeStyle = theme.line; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(0, yS); ctx.lineTo(W, yS); ctx.stroke(); ctx.setLineDash([]); }
+
+    /* distance scale on the bed */
+    const Lkm = p.length / 1000, tick = Lkm > 80 ? 20 : Lkm > 30 ? 10 : 5;
+    ctx.font = '500 11.5px ' + SANS; ctx.fillStyle = theme['ink-2']; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.strokeStyle = theme['ink-2']; ctx.lineWidth = 1;
+    for (let km = 0; km <= Lkm + 0.01; km += tick) {
+      const x = xOf(km * 1000); ctx.beginPath(); ctx.moveTo(x, yB); ctx.lineTo(x, yB + 4); ctx.stroke();
+      if (!(small && (km / tick) % 2)) ctx.fillText(km === 0 ? '0 km' : String(km), x, yB + 5);
+    }
+
+    /* salt limit flag */
+    const g = lastDiag;
+    if (g && p.oceanS > 2 && S.field !== 'T') {
+      const reach = g.X2 >= p.length - 1, x = xOf(Math.min(g.X2, p.length));
+      ctx.strokeStyle = theme.accent; ctx.fillStyle = theme.accent; ctx.lineWidth = 1.6;
+      const yf = bedAt(Math.min(g.X2, p.length));
+      ctx.beginPath(); ctx.moveTo(x, yf); ctx.lineTo(x, yf - 20); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, yf - 20); ctx.lineTo(x + 10, yf - 16); ctx.lineTo(x, yf - 12); ctx.closePath(); ctx.fill();
+      if (!small && !S.overlay.pressure) tag(ctx, reach ? 'salt reaches the head' : 'salt limit ' + fmt(g.X2 / 1000, 0) + ' km', x + 13, yf - 16, { color: theme.accent, maxX: W - 4 });
+    }
+
+    /* currents */
+    const live = !mean, every = small ? 5 : 4, i0 = 2;
+    const cellU = (i, upper) => { const Q = upper ? src.Qu : src.Ql; return 0.5 * (Q[i] + Q[i + 1]) / ((upper ? fu : fl) * model.Wc[i] * model.Hc[i]); };
+    let vmax = 0; for (let i = i0; i < N; i += every) vmax = Math.max(vmax, Math.abs(cellU(i, true)), Math.abs(cellU(i, false)));
+    if (live) { let u2 = 0; for (let i = 0; i < N; i++) u2 = Math.max(u2, model.U2[i]); vrefLive = niceFine(Math.max(0.05, 0.85 * Math.sqrt(2 * u2), 0.9 * Math.abs(model.u[N]))); }
+    else vrefMean += (Math.max(0.004, vmax) - vrefMean) * 0.1;
+    const vref = live ? vrefLive : niceFine(vrefMean), amax = (xH - xM) / N * every * 0.82;
+    const halo = 'rgba(8,22,34,0.5)';
+    const labelCol = S.overlay.labels ? i0 + every * Math.round((N * 0.55 - i0) / every) : -1;
+    const flowsOK = live || model.meanReady;        // averaged flows mean nothing until a full day and a half has been averaged
+    if (!S.overlay.noArrows && flowsOK) for (let i = i0; i < N; i += every) {
+      const q = pts[i + 2];
+      if (labelCol >= 0 && Math.abs(q.x - pts[labelCol + 2].x) < (small ? 50 : 70)) continue;
+      for (const upper of [true, false]) {
+        const v = cellU(i, upper), len = clamp(v / vref, -1.15, 1.15) * amax, y = upper ? 0.5 * (q.top + q.mid) : 0.5 * (q.mid + q.bed);
+        if (Math.abs(len) < 6) { ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(q.x, y, 3, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q.x, y, 1.8, 0, 7); ctx.fill(); }
+        else arrow(ctx, q.x - len / 2, y, q.x + len / 2, y, '#ffffff', 1.9, halo);
+      }
+    }
+    /* slow vertical motion (tidal average only): water welling up through the interface */
+    if (mean && !S.overlay.noArrows && flowsOK) {
+      let wmax = 0; const wv = (i) => src.Wup[i] / (model.Wc[i] * model.dx);
+      for (let i = i0 + 2; i < N; i += every) wmax = Math.max(wmax, Math.abs(wv(i)));
+      wref += (Math.max(2e-6, wmax) - wref) * 0.1;
+      for (let i = i0 + 2; i < N; i += every) {
+        const q = pts[i + 2], len = clamp(wv(i) / wref, -1, 1) * (q.bed - yS) * 0.26;
+        arrow(ctx, q.x, q.mid + len / 2, q.x, q.mid - len / 2, '#ffffff', 1.6, halo);
+      }
+    }
+
+    drawParticles(ctx, pts, xOf, mean, small);
+
+    /* overlays used by the explainer */
+    if (S.overlay.mixing) {
+      if (S.running) spinPhase += 0.05;
+      for (let i = 4; i < N; i += every) {
+        const q = pts[i + 2], rad = clamp(3 + 9 * Math.sqrt((mean ? src.wm[i] : model.wm[i]) / 5e-5), 3, 15);
+        for (let k = 0; k < 2; k++) {
+          const a0 = spinPhase + k * Math.PI;
+          ctx.strokeStyle = halo; ctx.lineWidth = 3.6; ctx.beginPath(); ctx.arc(q.x, q.mid, rad, a0, a0 + 2.3); ctx.stroke();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(q.x, q.mid, rad, a0, a0 + 2.3); ctx.stroke();
+        }
+      }
+    }
+    if (S.overlay.pressure) {
+      const x = xOf(0.3 * p.length), top = yS + 5, bot = bedAt(0.3 * p.length) - 5, L0 = small ? 24 : 42;
+      const bgk = theme.dark ? 'rgba(9,19,27,0.75)' : 'rgba(255,255,255,0.8)';
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, top - 3); ctx.lineTo(x, bot + 3); ctx.stroke();
+      for (let k = 0; k < 7; k++) { const f = k / 6, y = top + f * (bot - top), len = L0 * (-0.75 + 1.9 * f); arrow(ctx, x, y, x + len, y, theme.accent, 2.4, bgk); }
+      tag(ctx, small ? 'surface slope pushes out' : 'the surface slope pushes water seaward', x + 8, top + 4, { color: theme.accent, maxX: W });
+      tag(ctx, small ? 'dense sea water pushes in' : 'denser sea water pushes in along the bed', x + L0 * 1.15 + 8, bot - 4, { color: theme.accent, maxX: W });
+    }
+    if (S.overlay.knudsen && g && g.ready) {
+      const x = xOf(g.xEx), yBx = bedAt(g.xEx), yu = yS + 0.5 * fu * (yBx - yS), yl = yS + (fu + 0.5 * fl) * (yBx - yS), a = small ? 26 : 46, bgk = theme.dark ? 'rgba(9,19,27,0.75)' : 'rgba(255,255,255,0.8)';
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x, yS - 6); ctx.lineTo(x, yBx); ctx.stroke(); ctx.setLineDash([]);
+      arrow(ctx, x + a * 0.5, yu, x - a * 0.5, yu, theme.accent, 3.2, bgk);
+      if (g.Qin > 0) arrow(ctx, x - a * 0.5, yl, x + a * 0.5, yl, theme.accent, 3.2, bgk);
+      tag(ctx, 'out ' + fmt(g.Qout, 0) + ' m³/s at salinity ' + fmt(g.Sout, 1), x + a * 0.5 + 8, yu, { color: theme.accent, maxX: W });
+      tag(ctx, g.Qin > 0 ? 'in ' + fmt(g.Qin, 0) + ' m³/s at salinity ' + fmt(g.Sin, 1) : 'no deep inflow', x + a * 0.5 + 8, yl, { color: theme.accent, maxX: W });
+    }
+
+    /* heating arrows */
+    if (showSky) {
+      const qs = mean ? p.solar : model.solarFlux(model.t), s = small ? 0.6 : 1;
+      [0.25, 0.55, 0.85].forEach((f, n) => {
+        const i = Math.floor(f * N), q = pts[i + 2], loss = p.lambda * (src.Tu[i] - p.airT);
+        const ls = clamp(qs / 900, 0, 1) * H * 0.17 * s, ll = clamp(loss / 400, -1, 1) * H * 0.15 * s;
+        if (ls > 3) arrow(ctx, q.x - 9, q.top - 6 - ls, q.x - 9, q.top - 6, theme.sun, 2.4);
+        if (ll > 3) arrow(ctx, q.x + 9, q.top - 6, q.x + 9, q.top - 6 - ll, theme.warm, 2.4);
+        else if (ll < -3) arrow(ctx, q.x + 9, q.top - 6 + ll, q.x + 9, q.top - 6, theme.cool, 2.4);
+        if (n === 1 && !small) {
+          tag(ctx, 'sun ' + fmt(qs, 0), q.x - 17, q.top - 14, { align: 'right', color: theme['ink-2'] });
+          tag(ctx, (loss >= 0 ? 'loss ' : 'gain ') + fmt(Math.abs(loss), 0) + ' W/m²', q.x + 17, q.top - 14, { color: theme['ink-2'] });
+        }
+      });
+    }
+
+    /* tide staff at the ocean boundary, river arrow at the head */
+    const sx = xM * 0.42, amp = 0.5 * p.tidalRange * (1 + p.springNeap);
+    ctx.strokeStyle = theme['ink-2']; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(sx, yS - amp * ppm - 5); ctx.lineTo(sx, yS + amp * ppm + 5); ctx.stroke();
+    for (let m = -Math.floor(amp); m <= Math.floor(amp); m++) { ctx.beginPath(); ctx.moveTo(sx - 3, yS - m * ppm); ctx.lineTo(sx + 3, yS - m * ppm); ctx.stroke(); }
+    if (!mean) { ctx.fillStyle = theme.accent; ctx.beginPath(); ctx.arc(sx, yS - etaO * ppm, 3.6, 0, 7); ctx.fill(); }
+    if (!small) {
+      ctx.save(); ctx.font = 'italic 400 15px ' + SERIF; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(8,22,34,0.65)'; ctx.shadowBlur = 3;
+      ctx.fillText('ocean', xM * 0.5, yB - 12); ctx.restore();
+    }
+    const ra = clamp(6 + Math.sqrt(p.river) * 1.3, 0, (W - xH) * 0.9);
+    if (p.river > 0.5) arrow(ctx, W - 3, yS + hd * ppm * 0.2, W - 3 - ra, yS + hd * ppm * 0.2, '#ffffff', 2.4, halo);
+    tag(ctx, small ? fmt(p.river, 0) + ' m³/s' : 'river ' + fmt(p.river, 0) + ' m³/s', W - 6, yS - 14, { align: 'right', maxX: W });
+    tag(ctx, mean ? (small ? 'tide averaged out' : 'tide averaged out (range ' + fmt(p.tidalRange, 1) + ' m)') : 'tide ' + sgn(etaO, 2) + ' m', 6, Math.max(46, yS - amp * ppm - 18), { maxX: W });
+
+    /* labels for the first explainer step */
+    if (S.overlay.labels) {
+      const mid = pts[labelCol + 2];
+      ctx.save(); ctx.font = 'italic 400 ' + (small ? 13 : 16) + 'px ' + SERIF; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(8,22,34,0.75)'; ctx.shadowBlur = 4;
+      ctx.fillText('surface layer', mid.x, 0.5 * (mid.top + mid.mid)); ctx.fillText('deep layer', mid.x, 0.5 * (mid.mid + mid.bed)); ctx.restore();
+    }
+
+    /* speed key and colour key */
+    ctx.font = '500 12px ' + SANS; ctx.textBaseline = 'middle';
+    if (!flowsOK) { ctx.fillStyle = theme['ink-2']; ctx.textAlign = 'right'; ctx.fillText(small ? 'averaging the flow…' : 'averaging the flow over the first day and a half…', W - 12, 16); }
+    else if (!S.overlay.noArrows) {
+      const kx = W - 12 - amax, ky = 16;
+      arrow(ctx, kx, ky, kx + amax, ky, theme.ink, 1.8);
+      ctx.fillStyle = theme['ink-2']; ctx.textAlign = 'right';
+      ctx.fillText(vref >= 0.1 ? fmt(vref, 1) + ' m/s' : fmt(vref * 100, vref < 0.01 ? 1 : 0) + ' cm/s', kx - 6, ky);
+      if (mean && !small) ctx.fillText('vertical arrows: up to ' + fmt(wref * 86400, wref * 86400 < 1 ? 2 : 1) + ' m/day', W - 12, ky + 17);
+    }
+    const bw = small ? 84 : 130, bx = 12, by = 10;
+    const kg = ctx.createLinearGradient(bx, 0, bx + bw, 0); for (let i = 0; i <= 8; i++) kg.addColorStop(i / 8, LUT[S.field][Math.round(i / 8 * 127)]);
+    ctx.fillStyle = kg; ctx.fillRect(bx, by, bw, 8); ctx.strokeStyle = theme.line; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 7);
+    ctx.fillStyle = theme['ink-2']; ctx.textBaseline = 'top'; ctx.font = '500 11.5px ' + SANS;
+    ctx.textAlign = 'left'; ctx.fillText(fmt(r[0], 0), bx, by + 11); ctx.textAlign = 'right'; ctx.fillText(fmt(r[1], 0), bx + bw, by + 11);
+    ctx.textAlign = 'center'; ctx.fillText(small ? FIELD[S.field].name : FIELD[S.field].name + FIELD[S.field].unit, bx + bw / 2, by + 11);
+
+    /* plan view: the channel seen from above, in surface-layer colours */
+    const yc = 0.5 * (yP0 + yP1), hwMax = 0.5 * (yP1 - yP0) - 3, wMouth = hwMax * clamp(p.width / 2000, 0.18, 1);
+    const half = (x) => x <= xM ? wMouth + (hwMax * 1.7 - wMouth) * Math.pow(1 - x / xM, 1.6) : x >= xH ? Math.max(1.5, wMouth * p.taper) : Math.max(1.5, wMouth * Math.pow(p.taper, (x - xM) / (xH - xM)));
+    ctx.save(); ctx.beginPath(); ctx.rect(0, yP0, W, yP1 - yP0); ctx.clip();
+    ctx.fillStyle = theme.land; ctx.fillRect(0, yP0, W, yP1 - yP0);
+    ctx.fillStyle = gU; ctx.beginPath(); ctx.moveTo(0, yc - half(0));
+    for (let x = 0; x <= W; x += 6) ctx.lineTo(x, yc - half(x)); ctx.lineTo(W, yc - half(W)); ctx.lineTo(W, yc + half(W));
+    for (let x = W; x >= 0; x -= 6) ctx.lineTo(x, yc + half(x)); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = theme['land-edge']; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.restore();
+    ctx.font = '500 11.5px ' + SANS; ctx.fillStyle = theme['ink-2']; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillText(small ? 'from above' : 'seen from above, surface layer', W - 8, yP0 + 3);
+    if (S.overlay.labels) { tag(ctx, 'mouth', xM, yP1 - 12, { align: 'center', maxX: W }); tag(ctx, 'head', xH, yP1 - 12, { align: 'center', maxX: W }); }
+  }
+
+  function drawParticles(ctx, pts, xOf, mean, small) {
+    const p = model.p, fu = p.fu, fl = 1 - fu, L = p.length, dxm = model.dx, dtS = mean && !model.meanReady ? 0 : simElapsed;
+    const src = mean ? model.mean : model, count = small ? 60 : 110;
+    ctx.lineCap = 'round';
+    for (let n = 0; n < count; n++) {
+      const pt = PART[n];
+      let i = clamp(Math.floor(pt.x / dxm), 0, N - 1);
+      if (dtS > 0) {
+        const a = model.Wc[i] * model.Hc[i];
+        if (mean) pt.x += 0.5 * (pt.k ? (src.Ql[i] + src.Ql[i + 1]) / (fl * a) : (src.Qu[i] + src.Qu[i + 1]) / (fu * a)) * dtS;
+        else pt.x += pt.k ? dispL[i] : dispU[i];
+        const wup = src.Wup[i] / (model.Wc[i] * dxm), wm = src.wm[i];
+        // a speck changes layer at the rate water does, but no more than about once a second, or fast-forward turns them into a blur at the interface
+        if (pt.k) { if (Math.random() < clamp((Math.max(wup, 0) + wm) / (fl * model.Hc[i]) * dtS, 0, 0.015)) { pt.k = 0; pt.z = 0.3 + 0.5 * Math.random(); } }
+        else if (Math.random() < clamp((Math.max(-wup, 0) + wm) / (fu * model.Hc[i]) * dtS, 0, 0.015)) { pt.k = 1; pt.z = 0.2 + 0.5 * Math.random(); }
+        pt.z = clamp(pt.z + (0.5 - pt.z) * 0.004 + (Math.random() - 0.5) * 0.012, 0.08, 0.92);
+        if (pt.x < 0 || pt.x > L) spawn(pt, false);
+        pt.age = Math.min(1, pt.age + 0.03);
+      }
+      i = clamp(Math.floor(pt.x / dxm), 0, N - 1);
+      const q = pts[i + 2], x = xOf(pt.x), yT = pt.k ? q.mid : q.top, yBm = pt.k ? q.bed : q.mid, y = yT + pt.z * (yBm - yT);
+      const py = Number.isFinite(pt.sy) ? pt.sy + (y - pt.sy) * 0.18 : y, px = pt.sx;
+      ctx.globalAlpha = 0.8 * pt.age;
+      if (Number.isFinite(px) && Math.abs(x - px) < 40 && Math.abs(x - px) > 0.4) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(px, pt.sy); ctx.lineTo(x, py); ctx.stroke(); }
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, py, 1.5, 0, 7); ctx.fill();
+      pt.sx = x; pt.sy = py;
+    }
+    ctx.globalAlpha = 1;
+    dispU.fill(0); dispL.fill(0); simElapsed = 0;
+  }
+
+  /* hover on the picture: what is in this box? */
+  (function () {
+    const tip = $('viewTip');
+    view.addEventListener('pointermove', (ev) => {
+      if (!G) return;
+      const rc = view.getBoundingClientRect(), x = ev.clientX - rc.left, y = ev.clientY - rc.top;
+      const yBed = G.bedPx(x);
+      if (x < G.xM || x > G.xH || y < G.yS - 12 || y > yBed) { tip.classList.add('hidden'); return; }
+      const i = clamp(Math.floor((x - G.xM) / (G.xH - G.xM) * N), 0, N - 1), p = model.p, src = S.view === 'mean' ? model.mean : model;
+      const upper = y < G.yS + p.fu * (yBed - G.yS), a = model.Wc[i] * model.Hc[i];
+      const s = upper ? src.Su[i] : src.Sl[i], t = upper ? src.Tu[i] : src.Tl[i], Q = upper ? src.Qu : src.Ql, u = 0.5 * (Q[i] + Q[i + 1]) / ((upper ? p.fu : 1 - p.fu) * a);
+      tip.innerHTML = '';
+      const b = document.createElement('b'); b.textContent = fmt(model.xc[i] / 1000, 0) + ' km, ' + (upper ? 'surface layer' : 'deep layer'); tip.appendChild(b);
+      tip.appendChild(document.createElement('br'));
+      tip.appendChild(document.createTextNode('salinity ' + fmt(s, 1) + ', ' + fmt(t, 1) + ' °C, ' + (Math.abs(u) >= 0.1 ? sgn(u, 2) + ' m/s' : sgn(u * 100, 1) + ' cm/s')));
+      tip.style.left = clamp(x, 110, G.W - 110) + 'px'; tip.style.top = (y - 10) + 'px'; tip.classList.remove('hidden');
+    });
+    view.addEventListener('pointerleave', () => tip.classList.add('hidden'));
+  })();
+
+  /* ---------- small line charts ---------- */
+  function ticks(lo, hi, n) {
+    if (!(hi - lo > 1e-9)) { hi = lo + 1; }
+    const raw = (hi - lo) / n, e = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / e, step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e;
+    const a = Math.floor(lo / step + 1e-9) * step, b = Math.ceil(hi / step - 1e-9) * step, out = [];
+    for (let v = a; v <= b + step * 0.01; v += step) out.push(+v.toFixed(10));
+    return { lo: a, hi: b, ticks: out, step };
+  }
+  const tickLabel = (v, step) => step >= 1 ? String(Math.round(v)) : v.toFixed(step >= 0.1 ? 1 : 2);
+
+  function lineChart(cv, cfg) {
+    const { ctx, w: W, h: H } = fit(cv, 190);
+    const mL = 40, mR = 12, mT = 8, mB = 30, x0 = mL, x1 = W - mR, y0 = mT, y1 = H - mB;
+    let lo = Infinity, hi = -Infinity;
+    cfg.series.forEach(s => s.y.forEach(v => { if (v < lo) lo = v; if (v > hi) hi = v; }));
+    if (cfg.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    if (cfg.yLo !== undefined) lo = Math.min(lo, cfg.yLo); if (cfg.yHi !== undefined) hi = Math.max(hi, cfg.yHi);
+    if (cfg.minSpan && hi - lo < cfg.minSpan) { const c = 0.5 * (lo + hi); lo = c - cfg.minSpan / 2; hi = c + cfg.minSpan / 2; }
+    const ys = ticks(lo, hi, 4), xs = cfg.x, xmin = xs[0], xmax = xs[xs.length - 1];
+    const X = (v) => x0 + (v - xmin) / (xmax - xmin) * (x1 - x0), Y = (v) => y1 - (v - ys.lo) / (ys.hi - ys.lo) * (y1 - y0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = '500 11.5px ' + SANS; ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; ctx.lineWidth = 1;
+    ys.ticks.forEach(v => { ctx.strokeStyle = v === 0 && cfg.zero ? theme.muted : theme.grid; ctx.beginPath(); ctx.moveTo(x0, Y(v) + 0.5); ctx.lineTo(x1, Y(v) + 0.5); ctx.stroke(); ctx.fillStyle = theme.muted; ctx.fillText(tickLabel(v, ys.step), x0 - 6, Y(v)); });
+    const xt = ticks(xmin, xmax, W < 420 ? 4 : 6); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    xt.ticks.forEach(v => { if (v >= xmin - 1e-6 && v <= xmax + 1e-6) ctx.fillText(tickLabel(v, xt.step), X(v), y1 + 5); });
+    ctx.fillText(cfg.xLabel, 0.5 * (x0 + x1), y1 + 17);
+    if (cfg.mark !== undefined && cfg.mark > xmin && cfg.mark < xmax) { ctx.strokeStyle = theme.accent; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(X(cfg.mark), y0); ctx.lineTo(X(cfg.mark), y1); ctx.stroke(); ctx.setLineDash([]); }
+    cfg.series.forEach(s => { ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath(); s.y.forEach((v, i) => i ? ctx.lineTo(X(xs[i]), Y(v)) : ctx.moveTo(X(xs[i]), Y(v))); ctx.stroke(); });
+    const hv = cv._hover;
+    if (hv !== undefined && hv !== null && hv < xs.length) {
+      ctx.strokeStyle = theme.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(xs[hv]) + 0.5, y0); ctx.lineTo(X(xs[hv]) + 0.5, y1); ctx.stroke();
+      cfg.series.forEach(s => { ctx.fillStyle = s.color; ctx.strokeStyle = theme.surface; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(xs[hv]), Y(s.y[hv]), 4, 0, 7); ctx.fill(); ctx.stroke(); });
+    }
+    cv._c = { x0, x1, xmin, xmax, cfg, X, top: y0 };
+  }
+  function tipRows(tip, head, rows) {
+    tip.innerHTML = ''; const b = document.createElement('b'); b.textContent = head; tip.appendChild(b);
+    rows.forEach(r => { tip.appendChild(document.createElement('br')); if (r.color) { const i = document.createElement('i'); i.style.borderColor = r.color; tip.appendChild(i); } tip.appendChild(document.createTextNode(r.text)); });
+  }
+  function hoverable(cv, describe) {
+    const tip = cv.parentNode.querySelector('.tip');
+    const move = (ev) => {
+      const c = cv._c; if (!c) return;
+      const rc = cv.getBoundingClientRect(), x = ev.clientX - rc.left, xs = c.cfg.x, v = c.xmin + (x - c.x0) / (c.x1 - c.x0) * (c.xmax - c.xmin);
+      let best = 0, bd = Infinity; for (let i = 0; i < xs.length; i++) { const d = Math.abs(xs[i] - v); if (d < bd) { bd = d; best = i; } }
+      cv._hover = best; const d = describe(best); tipRows(tip, d.head, d.rows);
+      tip.style.left = clamp(cv.offsetLeft + c.X(xs[best]), 90, cv.parentNode.clientWidth - 90) + 'px'; tip.style.top = (cv.offsetTop + c.top + 4) + 'px'; tip.classList.remove('hidden');
+      redrawCharts();
+    };
+    cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', move);
+    cv.addEventListener('pointerleave', () => { cv._hover = null; tip.classList.add('hidden'); redrawCharts(); });
+  }
+
+  const cProf = $('cProf'), cFlow = $('cFlow'), cTime = $('cTime');
+  let profData = null, flowData = null;
+  function drawProfiles() {
+    const p = model.p, src = S.view === 'mean' ? model.mean : model, fu = p.fu, fl = 1 - fu;
+    const x = [], su = [], sl = [];
+    for (let i = 0; i < N; i++) { x.push(model.xc[i] / 1000); su.push(fieldVal(src, i, true)); sl.push(fieldVal(src, i, false)); }
+    const r = fieldRange();
+    profData = { x, su, sl };
+    lineChart(cProf, { x, xLabel: 'Distance from the mouth (km)', series: [{ y: su, color: theme.upper }, { y: sl, color: theme.lower }],
+      yLo: S.field === 'S' ? 0 : undefined, yHi: S.field === 'S' ? r[1] : undefined, minSpan: S.field === 'T' ? 2 : 1,
+      mark: lastDiag && S.field === 'S' ? lastDiag.X2 / 1000 : undefined });
+    const xf = [], uu = [], ul = [], m = model.mean;
+    for (let j = 0; j <= N; j++) { const a = model.Wf[j] * model.Hf[j]; xf.push(j * model.dx / 1000); uu.push(100 * m.Qu[j] / (fu * a)); ul.push(100 * m.Ql[j] / (fl * a)); }
+    flowData = { x: xf, uu, ul };
+    if (!(lastDiag && lastDiag.ready)) { const c = fit(cFlow, 190); c.ctx.clearRect(0, 0, c.w, c.h); c.ctx.font = '500 13px ' + SANS; c.ctx.fillStyle = theme.muted; c.ctx.textAlign = 'center'; c.ctx.fillText('Averaging over the first day and a half…', c.w / 2, c.h / 2); cFlow._c = null; }
+    else lineChart(cFlow, { x: xf, xLabel: 'Distance from the mouth (km)', zero: true, minSpan: 2, series: [{ y: uu, color: theme.upper }, { y: ul, color: theme.lower }] });
+  }
+  hoverable(cProf, (i) => ({ head: fmt(profData.x[i], 0) + ' km from the mouth', rows: [
+    { color: theme.upper, text: 'Surface ' + fmt(profData.su[i], 1) + FIELD[S.field].unit }, { color: theme.lower, text: 'Deep ' + fmt(profData.sl[i], 1) + FIELD[S.field].unit }] }));
+  hoverable(cFlow, (i) => ({ head: fmt(flowData.x[i], 0) + ' km from the mouth', rows: [
+    { color: theme.upper, text: 'Surface ' + sgn(flowData.uu[i], 1) + ' cm/s' }, { color: theme.lower, text: 'Deep ' + sgn(flowData.ul[i], 1) + ' cm/s' }] }));
+
+  /* ---------- through time: small multiples on a shared time axis ---------- */
+  const ROWS = [
+    { name: 'Sea level at the mouth (m)', band: true },
+    { name: 'River flow (m³/s)', keys: ['river'], zero: true, minSpan: 50 },
+    { name: 'Salt reaches (km from the mouth)', keys: ['X2'], minSpan: 10, accent: true },
+    { name: 'Deep minus surface salinity', keys: ['dS'], zero: true, minSpan: 2 },
+    { name: 'Temperature (°C): surface and deep', keys: ['Tu', 'Tl'], minSpan: 2 }
+  ];
+  function drawTime() {
+    const { ctx, w: W, h: H } = fit(cTime, 360);
+    ctx.clearRect(0, 0, W, H);
+    const n = TS.t.length; if (n < 2) { ctx.font = '500 13px ' + SANS; ctx.fillStyle = theme.muted; ctx.textAlign = 'center'; ctx.fillText('Collecting data…', W / 2, H / 2); cTime._c = null; return; }
+    const mL = 40, mR = 12, mB = 30, x0 = mL, x1 = W - mR, rowH = (H - mB) / ROWS.length;
+    const tmax = TS.t[n - 1], tmin = Math.max(TS.t[0], tmax - 30), span = Math.max(tmax - tmin, 0.25);
+    let i0 = 0; while (i0 < n - 2 && TS.t[i0] < tmin) i0++;
+    const X = (v) => x0 + (v - tmin) / span * (x1 - x0);
+    const xt = ticks(tmin, tmin + span, W < 520 ? 4 : 8);
+    ctx.font = '500 11.5px ' + SANS;
+    ROWS.forEach((row, k) => {
+      const top = k * rowH + 18, bot = (k + 1) * rowH - 6;
+      let lo = Infinity, hi = -Infinity; const keys = row.band ? ['lo', 'hi'] : row.keys;
+      keys.forEach(key => { for (let i = i0; i < n; i++) { const v = TS[key][i]; if (v < lo) lo = v; if (v > hi) hi = v; } });
+      if (row.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+      if (row.band) { const a = Math.max(Math.abs(lo), Math.abs(hi), 0.5); lo = -a; hi = a; }
+      if (row.minSpan && hi - lo < row.minSpan) { const c = row.zero ? lo + row.minSpan / 2 : 0.5 * (lo + hi); lo = c - row.minSpan / 2; hi = c + row.minSpan / 2; }
+      const ys = ticks(lo, hi, 2), Y = (v) => bot - (v - ys.lo) / (ys.hi - ys.lo) * (bot - top);
+      ctx.fillStyle = theme['ink-2']; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(row.name, x0, k * rowH + 2);
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = theme.muted; ctx.lineWidth = 1;
+      [ys.lo, ys.hi].forEach(v => { ctx.strokeStyle = theme.grid; ctx.beginPath(); ctx.moveTo(x0, Y(v) + 0.5); ctx.lineTo(x1, Y(v) + 0.5); ctx.stroke(); ctx.fillText(tickLabel(v, ys.step), x0 - 6, Y(v)); });
+      if (row.band) {
+        ctx.fillStyle = theme.dark ? 'rgba(174,190,202,0.45)' : 'rgba(63,83,97,0.4)'; ctx.beginPath();
+        for (let i = i0; i < n; i++) i === i0 ? ctx.moveTo(X(TS.t[i]), Y(TS.hi[i])) : ctx.lineTo(X(TS.t[i]), Y(TS.hi[i]));
+        for (let i = n - 1; i >= i0; i--) ctx.lineTo(X(TS.t[i]), Y(TS.lo[i])); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = theme['ink-2']; ctx.lineWidth = 1; ctx.stroke();
+      } else row.keys.forEach((key, s) => {
+        ctx.strokeStyle = row.keys.length > 1 ? (s ? theme.lower : theme.upper) : row.accent ? theme.accent : theme.ink; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+        for (let i = i0; i < n; i++) i === i0 ? ctx.moveTo(X(TS.t[i]), Y(TS[key][i])) : ctx.lineTo(X(TS.t[i]), Y(TS[key][i])); ctx.stroke();
+      });
+    });
+    ctx.fillStyle = theme.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    xt.ticks.forEach(v => { if (v >= tmin - 1e-6 && v <= tmin + span + 1e-6) ctx.fillText(tickLabel(v, xt.step), X(v), H - mB + 4); });
+    ctx.fillText('Day', 0.5 * (x0 + x1), H - mB + 16);
+    const hv = cTime._hover;
+    if (hv !== undefined && hv !== null && hv < n) { ctx.strokeStyle = theme.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(TS.t[hv]) + 0.5, 4); ctx.lineTo(X(TS.t[hv]) + 0.5, H - mB); ctx.stroke(); }
+    cTime._c = { x0, x1, xmin: tmin, xmax: tmin + span, cfg: { x: TS.t }, X, top: 0 };
+  }
+  hoverable(cTime, (i) => ({ head: 'Day ' + fmt(TS.t[i], 1), rows: [
+    { text: 'Sea level ' + sgn(TS.lo[i], 1) + ' to ' + sgn(TS.hi[i], 1) + ' m' }, { text: 'River ' + fmt(TS.river[i], 0) + ' m³/s' },
+    { color: theme.accent, text: 'Salt reaches ' + fmt(TS.X2[i], 1) + ' km' }, { text: 'Deep minus surface salinity ' + fmt(TS.dS[i], 1) },
+    { color: theme.upper, text: 'Surface ' + fmt(TS.Tu[i], 1) + ' °C' }, { color: theme.lower, text: 'Deep ' + fmt(TS.Tl[i], 1) + ' °C' }] }));
+  function redrawCharts() { drawProfiles(); drawTime(); }
+
+  /* ---------- readouts, budgets ---------- */
+  const HEAT_ROWS = [['surface', 'Sun and air'], ['river', 'River inflow'], ['ocean', 'Exchange with the ocean'], ['storage', 'Net warming of the water']];
+  (function buildBars() {
+    const box = $('heatBars');
+    HEAT_ROWS.forEach(([k, name], n) => {
+      if (n === 3) { const r = document.createElement('div'); r.className = 'rule'; box.appendChild(r); }
+      const a = document.createElement('div'); a.textContent = name; if (n === 3) a.className = 'sum';
+      const t = document.createElement('div'); t.className = 'track'; const bar = document.createElement('i'); bar.id = 'hb_' + k; t.appendChild(bar);
+      const v = document.createElement('div'); v.className = 'v num' + (n === 3 ? ' sum' : ''); v.id = 'hv_' + k;
+      box.appendChild(a); box.appendChild(t); box.appendChild(v);
+    });
+  })();
+  let heatScale = 100;
+  function updateUI() {
+    const g = lastDiag = model.diagnostics(), p = model.p;
+    /* clock */
+    const day = Math.floor(model.t / 86400), hr = model.hourOfDay(), hh = Math.floor(hr), mm = Math.floor((hr - hh) * 60);
+    $('clock').innerHTML = '<b>Day ' + day + '</b> ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + (S.pulse ? ' &nbsp; flood in progress' : '');
+    /* strip */
+    $('rType').textContent = g.type; $('rTypeMark').style.left = clamp(Math.sqrt(g.ratio / 1.5) * 100, 0, 100) + '%';
+    const reach = g.X2 >= p.length - 1;
+    $('rX2').textContent = fmt(g.X2 / 1000, 0); $('rX2sub').textContent = reach ? 'all the way to the head' : 'from the mouth, of ' + fmt(p.length / 1000, 0) + ' km';
+    $('rDS').textContent = fmt(g.dS, 1); $('rDSsub').textContent = fmt(100 * g.ratio, 0) + '% of the mean salinity';
+    $('rQin').textContent = g.ready ? fmt(Math.max(0, g.QinMax), 0) : '…';
+    $('rQinsub').textContent = !g.ready ? 'averaging the first day and a half' : g.reversed ? 'circulation reversed: surface in, deep out at up to ' + fmt(-g.QexMin, 0) + ' m³/s' : g.QinMax <= 0 ? 'the river pushes both layers seaward' : fmt(g.xMax / 1000, 0) + ' km from the mouth' + (p.river >= 1 ? ', ' + fmt(g.QinMax / p.river, 1) + ' × river flow' : '');
+    $('rFlush').textContent = g.flushDays < 9999 ? fmt(g.flushDays, g.flushDays < 10 ? 1 : 0) : '∞';
+    $('rT').textContent = fmt(g.Tu, 1) + ' / ' + fmt(g.Tl, 1);
+    $('rTsub').textContent = p.heatOn ? 'left alone it would settle at ' + fmt(g.Teq, 1) + ' °C' : 'surface heating is off';
+    /* heat budget */
+    const h = g.heat, show = g.ready && p.heatOn;
+    let mx = 0; HEAT_ROWS.forEach(([k]) => { if (Number.isFinite(h[k])) mx = Math.max(mx, Math.abs(h[k])); });
+    const want = niceCeil(Math.max(50, mx)); heatScale = want > heatScale || want < heatScale / 2.5 ? want : heatScale;
+    HEAT_ROWS.forEach(([k]) => {
+      const v = show || (k !== 'surface' && g.ready) ? h[k] : NaN, bar = $('hb_' + k), w = Number.isFinite(v) ? clamp(Math.abs(v) / heatScale, 0, 1) * 50 : 0;
+      bar.style.width = w + '%'; bar.style.left = v >= 0 ? '50%' : (50 - w) + '%'; bar.className = v >= 0 ? '' : 'neg'; bar.style.background = v >= 0 ? theme.warm : theme.cool;
+      $('hv_' + k).textContent = Number.isFinite(v) ? sgn(v, 0) + ' W/m²' : '…';
+    });
+    const tauAir = K.RHO * K.CP * g.meanDepth / p.lambda / 86400, perDay = h.storage / (K.RHO * K.CP * g.meanDepth) * 86400;
+    $('heatNote').textContent = !g.ready ? 'The budget needs a day and a half of model time to average over the tide and the day.'
+      : !p.heatOn ? 'Surface heating is switched off, so only the river and the ocean can change the temperature.'
+      : 'The water is ' + (Math.abs(perDay) < 0.005 ? 'holding its temperature' : (perDay > 0 ? 'warming' : 'cooling') + ' by ' + fmt(Math.abs(perDay), 2) + ' °C a day')
+        + '. Air and sun alone would take about ' + fmt(tauAir, 0) + ' days to reset it; the river replaces the stored fresh water in ' + (Number.isFinite(g.flushDays) ? fmt(g.flushDays, 0) + ' days.' : 'no finite time.');
+    /* water and salt ledger */
+    const tb = $('ledger'); tb.innerHTML = '';
+    const row = (cells, cls, th) => { const tr = document.createElement('tr'); if (cls) tr.className = cls; cells.forEach(c => { const td = document.createElement(th ? 'th' : 'td'); td.textContent = c; if (!th) td.className = 'num'; tr.appendChild(td); }); tb.appendChild(tr); };
+    row(['', 'Water (m³/s)', 'Salinity', 'Salt (kg/s)'], '', true);
+    if (g.ready) {
+      $('ledgerCap').textContent = 'For the reach landward of a section halfway up the salty water, ' + fmt(g.xEx / 1000, 0) + ' km from the mouth. Tidally averaged.';
+      const kg = K.RHO / 1000, qr = g.riverMean;      // salinity is grams per kilogram, so salt in kg/s = flow x salinity x density / 1000
+      row(['River, in at the head', sgn(qr, 0), fmt(p.riverS, 1), sgn(kg * qr * p.riverS, 0)]);
+      row(['Deep layer, in through the section', sgn(g.Qin, 0), fmt(g.Sin, 1), sgn(kg * g.Qin * g.Sin, 0)]);
+      row(['Surface layer, out through the section', sgn(-g.Qout, 0), fmt(g.Sout, 1), sgn(-kg * g.Qout * g.Sout, 0)]);
+      row(['The tide’s back-and-forth', '0', '', sgn(kg * g.saltTide, 0)]);
+      row(['Left over (being stored)', sgn(qr + g.Qin - g.Qout, 0), '', sgn(kg * g.saltNet, 0)], 'tot');
+      $('ledgerNote').textContent = g.Qin <= 0 ? 'Here the river is strong enough to push both layers seaward. Salt only gets this far on the flood tide.'
+        : Number.isFinite(g.knudsenQin) ? 'Knudsen’s relation predicts a deep inflow of ' + fmt(g.knudsenQin, 0) + ' m³/s from these two salinities and the river flow. The model has ' + fmt(g.Qin, 0) + ' m³/s. '
+          + (Math.abs(g.saltNet) > 0.08 * Math.abs(g.Qin * g.Sin) ? 'They differ mostly because the estuary is still adjusting.' : 'The gap is the salt carried by the tide itself.')
+        : '';
+    } else { row(['Averaging over the tide…', '', '', '']); $('ledgerNote').textContent = ''; }
+    $('profTitle').textContent = FIELD[S.field].name + ' along the estuary';
+    redrawCharts();
+    const st = STEPS[S.step]; if (S.mode === 'guide' && st.live && $('stepLive')) st.live(g, $('stepLive'));
+    const pulseBtn = $('pulseBtn'); if (pulseBtn) pulseBtn.disabled = !!S.pulse;
+  }
+
+  /* ---------- controls ---------- */
+  const HELP = {
+    river: 'Fresh water arriving at the head. It pushes salt seaward and feeds the light surface layer. Real rivers range from a trickle in drought to thousands of cubic metres a second in flood.',
+    tidalRange: 'Height difference between high and low water at the mouth. Bigger tides mean faster currents, more turbulence and more mixing.',
+    oceanT: 'Temperature of the coastal ocean water that the flood tide and the deep inflow bring in.',
+    riverT: 'Temperature of the river water. Rivers respond quickly to the weather, so they are often colder than the sea in winter and warmer in summer.',
+    airT: 'An effective air temperature. The warmer the water is than this, the faster it loses heat (by evaporation, long-wave radiation and conduction).',
+    solar: 'Sunshine absorbed by the water, averaged over day and night. About 100 W/m² in a temperate winter and 250 to 300 in summer.',
+    length: 'Distance from the mouth to the head, where the tide stops. A longer estuary holds a bigger tidal prism, so currents at the mouth are faster.',
+    depth: 'Depth of the channel at the mouth. The exchange flow grows with depth cubed, so deepening a channel lets salt push much further in.',
+    shoal: 'How much the bed rises toward the head: 100% is a flat bed, 50% means the head is half as deep as the mouth. The model cannot dry out, so the head is never made shallower than the lowest tide needs; the depth in metres shows what you actually get.',
+    width: 'Width of the channel at the mouth.',
+    taper: 'How much the channel narrows toward the head: 100% is a straight channel, 30% a strong funnel. A funnel squeezes the tide as it travels up, which tends to raise it.',
+    cEx: 'Scales the strength of the exchange flow up or down.',
+    cMix: 'Scales how fast the two layers mix.',
+    cKh: 'Scales the stirring along the channel by tidal eddies and trapping in side embayments.',
+    uMin: 'Turbulence that is there even with no tide (wind, the river itself), expressed as an equivalent current.',
+    shelfTau: 'How quickly coastal currents carry away the water that the ebb delivers. Slow flushing means more of the ebb water comes back on the flood.',
+    lambda: 'How strongly heat loss responds to the water being warmer than the air. Typical values are 30 to 50 W/m² per °C, higher when it is windy.',
+    evap: 'Evaporation minus rainfall. With no river and strong evaporation the head becomes saltier than the sea and the circulation reverses (an inverse estuary).',
+    oceanS: 'Salinity of the coastal ocean.'
+  };
+  const CTL = {
+    river: { label: 'River flow', unit: ' m³/s', min: 0, max: 1, step: 0.002, d: 0,
+      get: () => Math.cbrt(S.riverBase / 1000), set: (s) => { const q = 1000 * s * s * s; S.riverBase = q < 20 ? Math.round(q) : q < 100 ? Math.round(q / 5) * 5 : Math.round(q / 10) * 10; S.pulse = null; }, show: () => fmt(S.riverBase, 0) },
+    tidalRange: { label: 'Tidal range', unit: ' m', min: 0, max: 4, step: 0.1, d: 1 },
+    oceanT: { label: 'Ocean temperature', unit: ' °C', min: 10, max: 28, step: 0.5, d: 1 },
+    riverT: { label: 'River temperature', unit: ' °C', min: 4, max: 30, step: 0.5, d: 1 },
+    airT: { label: 'Air temperature', unit: ' °C', min: 0, max: 38, step: 0.5, d: 1 },
+    solar: { label: 'Sunshine, daily average', unit: ' W/m²', min: 40, max: 350, step: 10, d: 0 },
+    length: { label: 'Length', unit: ' km', min: 20, max: 100, step: 5, d: 0, k: 1000 },
+    depth: { label: 'Depth at the mouth', unit: ' m', min: 4, max: 16, step: 0.5, d: 1 },
+    shoal: { label: 'Shoaling: depth at the head', unit: '', min: 30, max: 100, step: 5, d: 0, k: 0.01, show: () => fmt(100 * model.headDepth / model.p.depth, 0) + '% of the mouth (' + fmt(model.headDepth, 1) + ' m)' },
+    width: { label: 'Width at the mouth', unit: ' m', min: 200, max: 2000, step: 50, d: 0 },
+    taper: { label: 'Funnel: width at the head', unit: '', min: 10, max: 100, step: 5, d: 0, k: 0.01, show: () => fmt(100 * model.p.taper, 0) + '% of the mouth (' + fmt(model.p.width * model.p.taper, 0) + ' m)' },
+    cEx: { label: 'Exchange flow strength', unit: '×', min: 0.25, max: 3, step: 0.05, d: 2 },
+    cMix: { label: 'Vertical mixing strength', unit: '×', min: 0.25, max: 3, step: 0.05, d: 2 },
+    cKh: { label: 'Tidal stirring along the channel', unit: '×', min: 0, max: 4, step: 0.1, d: 1, k: 0.035 },
+    uMin: { label: 'Background turbulence', unit: ' m/s', min: 0.02, max: 0.2, step: 0.01, d: 2 },
+    shelfTau: { label: 'Coastal flushing time', unit: ' days', min: 0.1, max: 5, step: 0.1, d: 1, k: 86400 },
+    lambda: { label: 'Air–sea coupling', unit: ' W/m² per °C', min: 15, max: 60, step: 1, d: 0 },
+    evap: { label: 'Evaporation minus rain', unit: ' mm/day', min: 0, max: 12, step: 0.5, d: 1 },
+    oceanS: { label: 'Ocean salinity', unit: '', min: 30, max: 38, step: 0.5, d: 1 }
+  };
+  const CHK = {
+    springNeap: { label: 'Spring–neap cycle', small: 'Adds the solar tide, so the range swells and shrinks over 14.8 days', get: () => model.p.springNeap > 0, set: (v) => model.set({ springNeap: v ? 0.4 : 0 }) },
+    riOn: { label: 'Layering weakens turbulence', small: 'Strong layering resists stirring, which lets it build further', key: 'riOn' },
+    diurnal: { label: 'Day and night', small: 'Off: the sun shines at its daily average all the time', key: 'diurnal' },
+    exchangeOn: { label: 'Exchange flow', key: 'exchangeOn' }, mixingOn: { label: 'Mixing between the layers', key: 'mixingOn' },
+    dispersionOn: { label: 'Tidal stirring along the channel', key: 'dispersionOn' }, heatOn: { label: 'Surface heating and cooling', key: 'heatOn' }
+  };
+  const bound = [];
+  let uid = 0;
+  function makeCtl(id) {
+    const c = CTL[id], k = c.k || 1, n = ++uid;
+    const get = c.get || (() => model.p[id] / k), show = c.show || (() => fmt(model.p[id] / k, c.d));
+    const el = document.createElement('div'); el.className = 'ctl';
+    el.innerHTML = '<div class="row"><label for="c' + n + '">' + c.label + '</label>' + (HELP[id] ? '<button class="q" aria-expanded="false" aria-label="What is this?">?</button>' : '') + '<output class="num"></output></div><input type="range" id="c' + n + '" min="' + c.min + '" max="' + c.max + '" step="' + c.step + '">';
+    const input = el.querySelector('input'), out = el.querySelector('output'), q = el.querySelector('.q');
+    const refresh = () => { input.value = get(); out.textContent = show() + c.unit; };
+    input.addEventListener('input', () => { const v = parseFloat(input.value); if (c.set) c.set(v); else model.set({ [id]: v * k }); if (id === 'length') initParticles(); S.preset = ''; syncControls(); });
+    if (q) q.addEventListener('click', () => {
+      let h = el.querySelector('.help'); const open = q.getAttribute('aria-expanded') === 'true';
+      if (open) { h.remove(); q.setAttribute('aria-expanded', 'false'); } else { h = document.createElement('p'); h.className = 'help'; h.textContent = HELP[id]; el.appendChild(h); q.setAttribute('aria-expanded', 'true'); }
+    });
+    bound.push(refresh); refresh();
+    return el;
+  }
+  function makeChk(id) {
+    const c = CHK[id], el = document.createElement('label'); el.className = 'check';
+    el.innerHTML = '<input type="checkbox"><span>' + c.label + (c.small ? '<small>' + c.small + '</small>' : '') + '</span>';
+    const input = el.querySelector('input'), get = c.get || (() => !!model.p[c.key]);
+    input.addEventListener('change', () => { if (c.set) c.set(input.checked); else model.set({ [c.key]: input.checked }); S.preset = ''; syncControls(); });
+    bound.push(() => { input.checked = get(); });
+    input.checked = get();
+    return el;
+  }
+  function syncControls() {
+    bound.forEach(f => f());
+    document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === S.preset ? 'true' : 'false'));
+    const lf = $('lookFor'); if (lf) { lf.textContent = S.lookFor; lf.classList.toggle('hidden', !S.lookFor); }
+  }
+
+  /* ---------- transport ---------- */
+  function seg(id, value) { document.querySelectorAll('#' + id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(value) ? 'true' : 'false')); }
+  function setSpeed(v) {
+    S.speed = v; seg('speedSeg', v);
+    const fast = v > 10800; document.querySelector('#viewSeg button[data-v="live"]').disabled = fast;
+    // fast-forward can only show the tidal average; when the speed comes back down, go back to the live tide
+    if (fast && S.view !== 'mean') { setView('mean'); S.forced = true; }
+    else if (!fast && S.forced) setView('live');
+    else hint();
+  }
+  function setView(v) { S.view = v; S.forced = false; seg('viewSeg', v); PART.forEach(pt => { pt.sx = NaN; }); hint(); }
+  function setField(v) { S.field = v; seg('fieldSeg', v); }
+  function hint() {
+    $('hintLine').textContent = S.view === 'live' ? 'Live: the tide is resolved. Arrows and specks show the current right now.'
+      : S.speed > 10800 ? 'Fast-forward shows the tidal average: the tide is still running but its back-and-forth is averaged out. Choose 1 h/s or 3 h/s to watch it.'
+      : 'Tidal average: the tide is still running but its back-and-forth is averaged out, leaving the slow circulation. Choose “Live” to watch it.';
+  }
+  $('speedSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setSpeed(+b.dataset.v); });
+  $('viewSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) setView(b.dataset.v); });
+  $('fieldSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { setField(b.dataset.v); updateUI(); } });
+  function setRunning(r) { S.running = r; $('playBtn').textContent = r ? 'Pause' : 'Play'; }
+  $('playBtn').addEventListener('click', () => setRunning(!S.running));
+
+  /* ---------- scenarios ---------- */
+  const PRESETS = [
+    { id: 'typical', name: 'Typical', look: 'A partially mixed estuary in balance. Compare “Live” at 1 h/s with “Tidal average”.' },
+    { id: 'flood', name: 'River flood', pulse: 900, speed: 86400, look: 'A flood peaks for two days, then recedes. Watch the salt limit retreat and the layering strengthen. How long does recovery take?' },
+    { id: 'drought', name: 'Drought', change: { river: 8 }, speed: 432000, look: 'River flow drops to a trickle. How long until salt reaches the head? What happens to the flushing time?' },
+    { id: 'springneap', name: 'Spring–neap cycle', change: { springNeap: 0.4 }, speed: 86400, look: 'The tidal range now swings over two weeks. In “Through time”, is the layering strongest at springs or at neaps?' },
+    { id: 'bigtide', name: 'Big tides', change: { tidalRange: 4 }, speed: 432000, look: 'A 4 m tidal range stirs the whole water column. The two layers move closer together and the deep inflow weakens.' },
+    { id: 'smalltide', name: 'Small tides', change: { tidalRange: 0.6 }, speed: 432000, look: 'With little stirring, fresh water rides out over the salt. Watch salt creep up the bed.' },
+    { id: 'heatwave', name: 'Heatwave', change: { airT: 27, solar: 280, river: 40, tidalRange: 1.2 }, field: 'T', speed: 86400, look: 'Hot, sunny, low river flow, weak tides. Which layer warms first, and which heat budget term changes most?' },
+    { id: 'winter', name: 'Cold snap', change: { airT: 7, solar: 70 }, field: 'T', speed: 86400, look: 'The surface loses heat. Is the cooled surface water dense enough to sink, or does the salt layering hold it up?' },
+    { id: 'funnel', name: 'Funnel shape', change: { taper: 0.3, shoal: 0.5 }, speed: 432000, look: 'The channel now narrows to 30% of its width and shoals to half its depth at the head, as many real estuaries do. Watch the flushing time, where the salt stops, and (in “Live”) the height of the tide at the head.' },
+    { id: 'dredge', name: 'Deepened channel', change: { depth: 12 }, speed: 432000, look: 'The channel is dredged from 8 m to 12 m. The exchange flow grows with depth cubed, so salt pushes much further in.' }
+  ];
+  async function startFrom(params, spinSwitches, days) {
+    model.set(Object.assign({}, DEF, params || {})); S.riverBase = model.p.river; S.pulse = null;
+    if (spinSwitches) model.set(spinSwitches);
+    model.reset(); clearSeries(); clearTide(); initParticles(); lastDiag = null; vrefMean = 0.02; wref = 5e-6;
+    if (days) await spin(days);
+  }
+  async function applyPreset(id) {
+    if (S.busy) return;
+    const pr = PRESETS.find(q => q.id === id);
+    await startFrom({}, null, 30);
+    if (pr.change) { model.set(pr.change); if ('river' in pr.change) S.riverBase = pr.change.river; }
+    if (pr.pulse) S.pulse = { t0: model.t, peak: pr.pulse };
+    S.preset = id; S.lookFor = pr.look; S.overlay = {};
+    setField(pr.field || 'S'); setSpeed(pr.speed || 3600); if (!pr.speed) setView('live'); setRunning(true); syncControls(); updateUI();
+  }
+
+  function buildLab() {
+    const lab = $('lab');
+    lab.innerHTML = '<h2>Lab</h2><p class="lede">Change the river, the tide, the weather or the shape of the channel, and watch the estuary respond.</p>'
+      + '<div class="chips" id="chips"></div><div class="lookfor hidden" id="lookFor"></div>';
+    PRESETS.forEach(pr => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.id = pr.id; b.textContent = pr.name; b.addEventListener('click', () => applyPreset(pr.id)); lab.querySelector('#chips').appendChild(b); });
+    const group = (title, water) => { const g = document.createElement('div'); g.className = 'group'; g.innerHTML = '<h3 class="' + (water ? 'water' : 'dry') + '">' + title + '</h3>'; lab.appendChild(g); return g; };
+    let g = group('River', true); g.appendChild(makeCtl('river'));
+    const rb = document.createElement('div'); rb.className = 'rowbtns'; rb.innerHTML = '<button class="btn" id="pulseBtn">Send a flood down the river</button>'; g.appendChild(rb);
+    g.appendChild(makeCtl('riverT'));
+    g = group('Ocean and tide', true); g.appendChild(makeCtl('tidalRange')); g.appendChild(makeChk('springNeap')); g.appendChild(makeCtl('oceanT'));
+    g = group('Sky'); g.appendChild(makeCtl('airT')); g.appendChild(makeCtl('solar'));
+    g = group('Shape of the channel'); ['length', 'depth', 'shoal', 'width', 'taper'].forEach(id => g.appendChild(makeCtl(id)));
+    const rb2 = document.createElement('div'); rb2.className = 'rowbtns'; rb2.innerHTML = '<button class="btn" id="skipBtn">Skip ahead 30 days</button><button class="btn" id="resetBtn">Start again</button>'; g.appendChild(rb2);
+    const adv = document.createElement('details'); adv.className = 'adv'; adv.innerHTML = '<summary>Advanced</summary>';
+    adv.appendChild(makeChk('riOn')); adv.appendChild(makeChk('diurnal'));
+    const h1 = document.createElement('h4'); h1.textContent = 'Coefficients'; adv.appendChild(h1);
+    ['cEx', 'cMix', 'cKh', 'uMin', 'shelfTau', 'lambda', 'evap', 'oceanS'].forEach(id => adv.appendChild(makeCtl(id)));
+    const h2 = document.createElement('h4'); h2.textContent = 'Processes (untick to switch one off)'; adv.appendChild(h2);
+    ['exchangeOn', 'mixingOn', 'dispersionOn', 'heatOn'].forEach(id => adv.appendChild(makeChk(id)));
+    lab.appendChild(adv);
+    $('pulseBtn').addEventListener('click', () => { S.pulse = { t0: model.t, peak: Math.max(6 * S.riverBase, S.riverBase + 600) }; if (S.speed < 86400) setSpeed(86400); setRunning(true); });
+    $('skipBtn').addEventListener('click', () => { if (!S.busy) spin(30).then(updateUI); });
+    $('resetBtn').addEventListener('click', () => applyPreset('typical'));
+  }
+
+  /* ---------- the explainer ---------- */
+  const fr = (a, b) => '<span class="fr"><span>' + a + '</span><span>' + b + '</span></span>';
+  const tm = (cls, html) => '<span class="t ' + cls + '">' + html + '</span>';
+  const terms = (rows) => '<dl class="terms">' + rows.map(r => '<dt style="border-color:var(--' + r[0] + ')">' + r[1] + '</dt><dd>' + r[2] + '</dd>').join('') + '</dl>';
+  const rowsTo = (tbl, rows) => { tbl.innerHTML = ''; rows.forEach(r => { const tr = document.createElement('tr'); r.forEach(c => { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }); tbl.appendChild(tr); }); };
+  const OFF = { exchangeOn: false, mixingOn: false, dispersionOn: false, heatOn: false };
+
+  const STEPS = [
+    { title: 'An estuary in two layers', spin: 30, speed: 3600, view: 'live', overlay: { labels: true },
+      html: '<p>An estuary is where a river runs into the sea. Fresh water arrives at the <b>head</b>, on the right. Salty ocean water sits outside the <b>mouth</b>, on the left, and the tide pumps water in and out through it.</p>'
+        + '<p>The picture is a long section down the channel, with the same water seen from above underneath it. Colour shows salinity: pale is fresh, dark is salty. The model splits the water into a <b>surface layer</b> and a <b>deep layer</b>, and keeps track of salt and heat in 40 boxes along each.</p>'
+        + '<h4>Watch for</h4><ul><li>The surface rising and falling with the tide, and the currents reversing.</li><li>Salt reaching further up the estuary along the bed than at the surface.</li><li>The flag on the bed. It marks the furthest point salt reaches, where the deep salinity falls to 2.</li></ul>'
+        + '<h4>The cast</h4>' + terms([['muted', 'S, T', 'salinity (grams of salt per kilogram) and temperature'], ['muted', 'η', 'height of the water surface above its average level'],
+          ['muted', 'u', 'current along the channel, positive toward the head'], ['muted', 'Q', 'volume of water passing per second: current × width × depth'], ['muted', 'H, W', 'depth and width of the channel']])
+        + '<p>The next steps rebuild this picture one process at a time.</p>' },
+
+    { title: 'The tide: a long wave in a channel', params: { river: 0.01 }, pre: OFF, speed: 3600, view: 'live', tryIt: ['tidalRange', 'length'],
+      html: '<p>Start with the tide alone: no river, and no effect of salt on density. The ocean raises and lowers the water level at the mouth every 12.4 hours, and the estuary has to fill and empty to keep up.</p>'
+        + '<div class="eq">' + tm('a', fr('∂<i>u</i>', '∂<i>t</i>')) + ' = ' + tm('b', '− <i>g</i> ' + fr('∂<i>η</i>', '∂<i>x</i>')) + ' ' + tm('c', '− ' + fr('<i>C<sub>D</sub></i> |<i>u</i>| <i>u</i>', '<i>H</i>')) + '</div>'
+        + '<div class="eq">' + tm('d', '<i>W</i> ' + fr('∂<i>η</i>', '∂<i>t</i>')) + ' = ' + tm('e', '− ' + fr('∂<i>Q</i>', '∂<i>x</i>')) + ' &nbsp; with &nbsp; <i>Q</i> = <i>u W H</i></div>'
+        + terms([['muted', '∂u/∂t', 'how quickly the current speeds up'], ['lower', '−g ∂η/∂x', 'water runs downhill: a sloping surface pushes it'], ['upper', '−C<sub>D</sub>|u|u/H', 'drag on the bed, stronger in fast or shallow flow'],
+          ['accent', 'W ∂η/∂t', 'how quickly the surface rises'], ['warm', '−∂Q/∂x', 'more water arriving than leaving piles up']])
+        + '<h4>Watch for</h4><ul><li>Currents are fastest at the mouth and fall to zero at the head. All the water that fills the estuary has to pass through the mouth.</li>'
+        + '<li>The tidal wave travels at √(<i>gH</i>), so it is hundreds of kilometres long, far longer than the estuary. The whole estuary therefore fills and empties nearly in step, like water sloshing in a bath.</li>'
+        + '<li>Not exactly in step, though. High water at the head trails the mouth, and the current turns some time after high water, not exactly at it. Drag on the bed causes both delays; the table below times them once a tide has passed. Try a longer estuary or a bigger tide.</li>'
+        + '<li>The salt pattern slides back and forth and returns almost to where it started. Inside the estuary the tide moves water around without mixing it. Only at the mouth, where the ebb meets the sea, is a little salt gained each cycle.</li></ul>',
+      live: (g, t) => { const p = model.p, c = Math.sqrt(K.G * p.depth), om = 2 * Math.PI / K.M2;
+        const mins = (s) => Number.isFinite(s) ? fmt(Math.abs(s) / 60, 0) + ' min' : '…';
+        rowsTo(t, [['Peak current at the mouth', fmt(g.tidalCurrent, 2) + ' m/s'], ['Distance water travels on one flood', fmt(2 * g.tidalCurrent / om / 1000, 1) + ' km'], ['Speed of the tidal wave, √(gH)', fmt(c, 1) + ' m/s'], ['Length of the tidal wave', fmt(c * K.M2 / 1000, 0) + ' km'], ['Length of the estuary', fmt(p.length / 1000, 0) + ' km'],
+          ['High water at the head trails the mouth by', mins(TD.lag)], ['High water at the head ÷ at the mouth', Number.isFinite(TD.ratio) ? fmt(TD.ratio, 2) : '…'], ['The current turns', Number.isFinite(TD.turn) ? mins(TD.turn) + (TD.turn >= 0 ? ' after' : ' before') + ' high water' : '…']]); } },
+
+    { title: 'The river against the sea', pre: { exchangeOn: false, heatOn: false }, speed: 86400, view: 'mean', tryIt: ['river'],
+      html: '<p>Now add the river, still ignoring density. River flow carries salt seaward. The only thing bringing salt in is stirring by the tide: eddies, and water trapped in side channels on the flood and released on the ebb. We treat that stirring as a diffusion along the channel, with diffusivity <i>K<sub>H</sub></i>.</p>'
+        + '<p>In a steady state the two balance at every cross-section (area <i>A</i>):</p>'
+        + '<div class="eq">' + tm('b', '<i>Q<sub>R</sub> S</i>') + ' = ' + tm('c', '− <i>K<sub>H</sub> A</i> ' + fr('∂<i>S</i>', '∂<i>x</i>')) + '</div>'
+        + terms([['lower', 'Q<sub>R</sub> S', 'salt carried out by the river flow Q<sub>R</sub>'], ['upper', '−K<sub>H</sub> A ∂S/∂x', 'salt stirred in, from salty toward fresh. Salinity falls toward the head, so ∂S/∂x is negative and this term is positive']])
+        + '<p>The solution is a salinity that decays away from the mouth over a distance ℓ = <i>K<sub>H</sub> A</i> / <i>Q<sub>R</sub></i>.</p>'
+        + '<h4>Watch for</h4><ul><li>The run starts with salt far up the estuary. The river flushes it out in about three weeks.</li><li>ℓ is only about a kilometre. Salt gets in no further than the tide carries it on each flood.</li></ul>'
+        + '<p>Real estuaries hold salt tens of kilometres inland. Stirring cannot do that, so something else must be carrying salt in.</p>',
+      live: (g, t) => { const p = model.p, Kh = p.KhBg + p.cKh * model.UT * p.width, A = p.width * p.depth;
+        rowsTo(t, [['Tidal stirring, K_H', fmt(Kh, 0) + ' m²/s'], ['Decay distance, ℓ', p.river > 0 ? fmt(Kh * A / p.river / 1000, 1) + ' km' : 'no limit'], ['Salt reaches', fmt(g.X2 / 1000, 0) + ' km']]); } },
+
+    { title: 'Salt water is heavy', pre: { exchangeOn: false, heatOn: false }, spin: 25, speed: 86400, view: 'mean', field: 'R',
+      html: '<p>Density depends on salinity and temperature. Over the range found in estuaries a straight-line fit is good enough:</p>'
+        + '<div class="eq"><i>ρ</i> = <i>ρ</i><sub>0</sub> [ 1 + ' + tm('b', '<i>β</i> (<i>S</i> − <i>S</i><sub>0</sub>)') + ' − ' + tm('e', '<i>α</i> (<i>T</i> − <i>T</i><sub>0</sub>)') + ' ]</div>'
+        + terms([['lower', 'β = 7.6 × 10⁻⁴', 'salt makes water denser, per unit of salinity'], ['warm', 'α = 2 × 10⁻⁴', 'warmth makes water lighter, per °C']])
+        + '<p>One unit of salinity changes density as much as 4 °C of temperature. The 35 units between river and sea make sea water about 2.7% denser, and no realistic temperature difference comes close. In an estuary, salt sets the density.</p>'
+        + '<div class="live"><div class="ctl"><div class="row"><label for="calcS">Salinity</label><output class="num" id="calcSo"></output></div><input type="range" id="calcS" min="0" max="35" step="0.5" value="35"></div>'
+        + '<div class="ctl"><div class="row"><label for="calcT">Temperature</label><output class="num" id="calcTo"></output></div><input type="range" id="calcT" min="5" max="30" step="0.5" value="20"></div>'
+        + '<table><tr><td>Density</td><td class="num" id="calcR"></td></tr></table></div>'
+        + '<h4>Watch for</h4><ul><li>Colour now shows density. It looks just like the salinity picture.</li><li>Density rises toward the sea. That sideways difference in density drives the next step.</li></ul>',
+      after: () => { const f = () => { const s = +$('calcS').value, t = +$('calcT').value; $('calcSo').textContent = fmt(s, 1); $('calcTo').textContent = fmt(t, 1) + ' °C'; $('calcR').textContent = fmt(density(s, t), 1) + ' kg/m³'; };
+        $('calcS').addEventListener('input', f); $('calcT').addEventListener('input', f); f(); } },
+
+    { title: 'The exchange flow', pre: { exchangeOn: false, heatOn: false }, spin: 25, post: { exchangeOn: true }, speed: 86400, view: 'mean', overlay: { pressure: true },
+      html: '<p>Pressure at any depth is the weight of the water above. Toward the sea the water is denser, so pressure builds up faster with depth there. Near the bed, that pushes water <b>into</b> the estuary.</p>'
+        + '<p>The inflow piles water up toward the head until the surface tilts by a few centimetres. Near the surface the tilt wins, and pushes water <b>out</b>.</p>'
+        + '<div class="eq">− ' + fr('1', '<i>ρ</i><sub>0</sub>') + fr('∂<i>p</i>', '∂<i>x</i>') + ' = ' + tm('c', '− <i>g</i> ' + fr('∂<i>η</i>', '∂<i>x</i>')) + ' + ' + tm('b', '<i>g β</i> ' + fr('∂<i>S</i>', '∂<i>x</i>') + ' <i>z</i>') + '</div>'
+        + terms([['upper', '−g ∂η/∂x', 'push from the surface slope: the same at every depth, seaward'], ['lower', 'g β (∂S/∂x) z', 'push from the density gradient: zero at the surface (z = 0), growing with depth, landward']])
+        + '<p>Turbulent friction limits how fast the layers can slide past each other. Balancing push against friction gives the speed of the exchange flow (Hansen and Rattray, 1965):</p>'
+        + '<div class="eq"><i>u<sub>E</sub></i> = ' + fr('<i>g β</i> |∂<i>S</i>/∂<i>x</i>| <i>H</i>³', '48 <i>K<sub>M</sub></i>') + '</div>'
+        + '<h4>Watch for</h4><ul><li>The exchange flow has just been switched on. Salt creeps in along the bed, day by day.</li><li>Deep water moves in at about 7 cm/s and surface water moves out at about 15 cm/s. That is roughly ten times slower than the tide, but it never reverses.</li>'
+        + '<li>On its way in, deep water wells up into the surface layer: the vertical arrows, and the specks crossing the dashed line.</li><li>Near the mouth the vertical arrows can point down. The flood tide brings sea water in at the surface too, and it sinks to join the deep inflow.</li><li>The <i>H</i>³ means a deeper channel has a much stronger exchange flow.</li></ul>',
+      live: (g, t) => { const p = model.p, m = model.mean; let mx = 0; for (let j = 0; j <= N; j++) mx = Math.max(mx, m.Ql[j] / ((1 - p.fu) * model.Wf[j] * model.Hf[j]));
+        rowsTo(t, [['Fastest deep inflow', fmt(100 * mx, 1) + ' cm/s'], ['Salt reaches', fmt(g.X2 / 1000, 0) + ' km'], ['Deep minus surface salinity', fmt(g.dS, 1)]]); } },
+
+    { title: 'Tides stir, rivers stratify', pre: { heatOn: false }, spin: 30, speed: 432000, view: 'mean', overlay: { mixing: true }, tryIt: ['tidalRange', 'river'],
+      html: '<p>Tidal currents dragging over the bed make turbulence, and turbulence does two jobs. It <b>mixes</b> the two layers, wearing away the salinity difference between them. And it is the <b>friction</b> that holds back the exchange flow.</p>'
+        + '<div class="eq">' + tm('d', '<i>K<sub>M</sub></i>') + ' = <i>a</i><sub>0</sub> <i>C<sub>D</sub></i> ' + tm('b', '<i>U<sub>T</sub></i>') + ' <i>H</i></div>'
+        + '<div class="eq">mixing = ' + tm('c', '<i>w<sub>m</sub></i>') + ' (<i>S</i><sub>deep</sub> − <i>S</i><sub>surface</sub>)</div>'
+        + terms([['lower', 'U<sub>T</sub>', 'typical tidal current in the estuary'], ['accent', 'K<sub>M</sub>', 'eddy viscosity: how strongly turbulence resists the layers sliding. C<sub>D</sub> = 0.0026 is the drag of the bed and a<sub>0</sub> = 0.028 comes from observations'],
+          ['upper', 'w<sub>m</sub>', 'speed at which the layers swap water: 2 K<sub>S</sub> / H, with K<sub>S</sub> = K<sub>M</sub> / 2.2'], ['muted', 'the rings', 'show the stirring at the interface: bigger means stronger']])
+        + '<p>The river does the opposite. It keeps adding light water on top. The type of estuary is the outcome of that contest.</p>'
+        + '<h4>Try it</h4><ul><li>Big tides: the layers move closer together and the exchange flow weakens. With a weak river as well, the estuary becomes well mixed.</li><li>Small tides and a big river: fresh water rides over salt (strongly stratified).</li><li>Give each change a few weeks of model time to settle.</li></ul>',
+      live: (g, t) => { const p = model.p, KM = p.a0 * p.CD * model.UT * p.depth;
+        rowsTo(t, [['Tidal current, U_T', fmt(model.UT, 2) + ' m/s'], ['Eddy viscosity, K_M', fmt(KM * 1e4, 1) + ' cm²/s'], ['Layers swap water at', fmt(2 * KM / p.Sc / p.depth * 86400, 1) + ' m/day'], ['Estuary type', g.type], ['Salinity difference ÷ mean', fmt(g.ratio, 2)]]); } },
+
+    { title: 'Keeping the books', pre: { heatOn: false }, spin: 30, speed: 86400, view: 'mean', overlay: { knudsen: true },
+      html: '<p>The model is bookkeeping. The salt in one surface-layer box (volume <i>V</i>) changes only through what crosses its faces:</p>'
+        + '<div class="eq">' + fr('∂(<i>V S</i>)', '∂<i>t</i>') + ' = ' + tm('b', '[<i>Q S</i>]<sub>in</sub> − [<i>Q S</i>]<sub>out</sub>') + ' + ' + tm('c', '<i>W S</i><sub>deep</sub>') + ' + ' + tm('d', '<i>w<sub>m</sub> A</i> (<i>S</i><sub>deep</sub> − <i>S</i>)') + '</div>'
+        + terms([['lower', '[QS]<sub>in</sub> − [QS]<sub>out</sub>', 'carried through the two ends of the box by the current'], ['upper', 'W S<sub>deep</sub>', 'deep water welling up through the interface (W in m³/s)'], ['accent', 'w<sub>m</sub> A (S<sub>deep</sub> − S)', 'turbulent mixing across the interface (A is its area)']])
+        + '<p>Every box of both layers gets the same treatment, for salt and for heat, so neither is ever created or lost.</p>'
+        + '<p>Now draw a line across the estuary and do the books for everything landward of it. In a steady state, water out equals water in, and salt out equals salt in. If the exchange flow carries all the salt, those are Knudsen\'s relations (1900):</p>'
+        + '<div class="eq"><i>Q</i><sub>out</sub> = <i>Q</i><sub>in</sub> + <i>Q<sub>R</sub></i> &nbsp;&nbsp; and &nbsp;&nbsp; <i>Q</i><sub>out</sub> <i>S</i><sub>out</sub> = <i>Q</i><sub>in</sub> <i>S</i><sub>in</sub></div>'
+        + '<p>Two equations and two unknowns. Measure the two salinities and the river flow, and you can work out the exchange without a current meter:</p>'
+        + '<div class="eq"><i>Q</i><sub>in</sub> = <i>Q<sub>R</sub></i> ' + fr('<i>S</i><sub>out</sub>', '<i>S</i><sub>in</sub> − <i>S</i><sub>out</sub>') + '</div>'
+        + '<p>The dashed line is halfway up the salty reach. There the relation works to within about 10%. The gap is salt carried by the tide\'s back-and-forth: sea water comes in on the flood and mixed water leaves on the ebb. That share grows near the mouth, with big tides and in shallow channels, and then the relation overestimates the exchange.</p>'
+        + '<p>The same books give the <b>flushing time</b>: the fresh water stored in the estuary divided by the river flow.</p>',
+      live: (g, t) => { rowsTo(t, !g.ready ? [['Averaging over the tide…', '']] : [['River flow, Q_R', fmt(g.riverMean, 0) + ' m³/s'], ['Salinity, deep in / surface out', fmt(g.Sin, 1) + ' / ' + fmt(g.Sout, 1)],
+        ['Knudsen predicts Q_in', fmt(g.knudsenQin, 0) + ' m³/s'], ['The model has Q_in', fmt(g.Qin, 0) + ' m³/s'], ['Flushing time', fmt(g.flushDays, 0) + ' days']]); } },
+
+    { title: 'The heat budget', spin: 30, speed: 86400, view: 'mean', field: 'T', overlay: { heat: true }, tryIt: ['airT', 'solar', 'river', 'depth'],
+      html: '<p>Temperature obeys the same bookkeeping as salt, with one extra entry: heat crossing the water surface. For the surface layer (thickness <i>h</i>):</p>'
+        + '<div class="eq"><span class="nb"><i>ρ c<sub>p</sub> h</i> ' + fr('∂<i>T</i>', '∂<i>t</i>') + ' =</span> ' + tm('f', '<i>Q</i><sub>sun</sub>') + ' − ' + tm('e', '<i>λ</i> (<i>T</i> − <i>T</i><sub>air</sub>)') + ' + ' + tm('b', 'currents') + ' + ' + tm('d', 'mixing') + '</div>'
+        + terms([['sun', 'Q<sub>sun</sub>', 'sunshine absorbed in the surface layer'], ['warm', 'λ (T − T<sub>air</sub>)', 'heat lost to the air by evaporation, radiation and conduction. It grows as the water gets warmer than the air; λ is about 40 W/m² per °C'],
+          ['lower', 'currents', 'heat carried in by the river and exchanged with the ocean'], ['accent', 'mixing', 'heat swapped with the deep layer']])
+        + '<p>Left alone, the water would settle where gain equals loss, at <i>T</i><sub>eq</sub> = <i>T</i><sub>air</sub> + <i>Q</i><sub>sun</sub> / <i>λ</i>, and it would take about <i>τ</i> = <i>ρ c<sub>p</sub> H</i> / <i>λ</i> to get there.</p>'
+        + '<p>But the river and the ocean keep replacing the water with their own. Which wins depends on two clocks: <i>τ</i> against the flushing time.</p>'
+        + '<h4>Watch for</h4><ul><li>The middle of the estuary is warmest. It is furthest from both the river and the ocean.</li><li>In the heat budget under the picture, sun and air warm the water while the river and the ocean carry heat away.</li>'
+        + '<li>Switch to “Live” at 1 h/s. The surface layer warms by day and cools by night.</li><li>Make the channel shallow, or the river weak, and the water moves toward <i>T</i><sub>eq</sub>.</li></ul>',
+      live: (g, t) => { const p = model.p; rowsTo(t, [['Would settle at, T_eq', fmt(g.Teq, 1) + ' °C'], ['Actual, surface / deep', fmt(g.Tu, 1) + ' / ' + fmt(g.Tl, 1) + ' °C'],
+        ['Air–sea clock, τ', fmt(K.RHO * K.CP * g.meanDepth / p.lambda / 86400, 0) + ' days'], ['Flushing time', Number.isFinite(g.flushDays) ? fmt(g.flushDays, 0) + ' days' : 'no river']]); } },
+
+    { title: 'Your turn', spin: 30, speed: 3600, view: 'live',
+      html: '<p>That is the whole model: a tide, a river, an exchange flow, turbulent mixing and a heat budget, with careful bookkeeping. The Lab lets you change all of it.</p><p>For each experiment, predict what will happen before you run it.</p>'
+        + '<div class="task"><p><b>A flood.</b> How far does the salt retreat? Does recovery take longer or shorter than the flushing time?</p><button class="btn" data-preset="flood">Run the flood</button></div>'
+        + '<div class="task"><p><b>Springs and neaps.</b> Is the estuary most layered at spring tides or neap tides? Why is there a lag?</p><button class="btn" data-preset="springneap">Run the spring–neap cycle</button></div>'
+        + '<div class="task"><p><b>A heatwave.</b> Which layer warms? Which term in the heat budget changes most?</p><button class="btn" data-preset="heatwave">Run the heatwave</button></div>'
+        + '<div class="task"><p><b>A drought.</b> How long before salt reaches the head of the estuary?</p><button class="btn" data-preset="drought">Run the drought</button></div>'
+        + '<div class="task"><p><b>Dredging.</b> The channel is deepened by half. How much further does salt reach, and why so much?</p><button class="btn" data-preset="dredge">Deepen the channel</button></div>' }
+  ];
+
+  let labBound = 0;
+  function renderStep() {
+    const k = S.step, st = STEPS[k], gd = $('guide');
+    bound.length = labBound;
+    let dots = '<div class="steps" role="group" aria-label="Steps">';
+    STEPS.forEach((s, i) => { dots += '<button data-step="' + i + '"' + (i === k ? ' aria-current="step"' : '') + (i < k ? ' class="done"' : '') + ' title="' + s.title + '" aria-label="Step ' + (i + 1) + ': ' + s.title + '">' + (i + 1) + '</button>'; });
+    gd.innerHTML = dots + '</div><div class="step"><h2>' + st.title + '</h2>' + st.html
+      + (st.tryIt ? '<h4>' + (k === 5 ? 'Controls' : 'Try it') + '</h4><div id="tryBox"></div>' : '') + (st.live ? '<div class="live"><table id="stepLive"></table></div>' : '') + '</div>'
+      + '<div class="stepnav"><button class="btn" id="prevBtn"' + (k === 0 ? ' disabled' : '') + '>Back</button>'
+      + (k < STEPS.length - 1 ? '<button class="btn primary" id="nextBtn">Next: ' + STEPS[k + 1].title + '</button>' : '<button class="btn primary" id="toLab">Open the Lab</button>') + '</div>';
+    if (st.tryIt) st.tryIt.forEach(id => $('tryBox').appendChild(makeCtl(id)));
+    if (st.after) st.after();
+    gd.querySelectorAll('.steps button').forEach(b => b.addEventListener('click', () => enterStep(+b.dataset.step)));
+    if ($('prevBtn')) $('prevBtn').addEventListener('click', () => enterStep(k - 1));
+    if ($('nextBtn')) $('nextBtn').addEventListener('click', () => enterStep(k + 1));
+    if ($('toLab')) $('toLab').addEventListener('click', () => setMode('lab'));
+    gd.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => setMode('lab', b.dataset.preset)));
+    const panel = document.querySelector('.panel'); if (panel.scrollTop) panel.scrollTop = 0;
+  }
+  async function enterStep(k) {
+    if (S.busy || k < 0 || k >= STEPS.length) return;
+    S.step = k; const st = STEPS[k];
+    S.overlay = st.overlay || {}; S.preset = ''; S.lookFor = '';
+    setField(st.field || 'S'); setSpeed(st.speed); setView(st.view);
+    renderStep();
+    await startFrom(st.params, st.pre, st.spin || 0);
+    if (st.post) model.set(st.post);
+    setRunning(S.started || !reduceMotion); S.started = true; syncControls(); updateUI();     // reduced motion: start paused, once
+  }
+
+  /* ---------- modes, theme, about ---------- */
+  function setMode(m, preset) {
+    if (S.busy) return;
+    S.mode = m; $('guide').classList.toggle('hidden', m !== 'guide'); $('lab').classList.toggle('hidden', m !== 'lab');
+    $('modeGuide').setAttribute('aria-pressed', m === 'guide'); $('modeLab').setAttribute('aria-pressed', m === 'lab');
+    if (m === 'lab') applyPreset(preset || 'typical'); else enterStep(S.step);
+    if (window.innerWidth <= 860) window.scrollTo({ top: 0 });
+  }
+  $('modeGuide').addEventListener('click', () => { if (S.mode !== 'guide') setMode('guide'); });
+  $('modeLab').addEventListener('click', () => { if (S.mode !== 'lab') setMode('lab'); });
+  $('themeBtn').addEventListener('click', () => {
+    const t = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t); try { localStorage.setItem('estuary-theme', t); } catch (e) {}
+    readTheme(); updateUI();
+  });
+  $('aboutBtn').addEventListener('click', () => $('about').showModal());
+  $('aboutClose').addEventListener('click', () => $('about').close());
+  $('about').addEventListener('click', (e) => { if (e.target === $('about')) $('about').close(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, button, select, summary, dialog')) return;
+    if (e.key === ' ') { e.preventDefault(); setRunning(!S.running); }
+    if (S.mode === 'guide' && e.key === 'ArrowRight') enterStep(S.step + 1);
+    if (S.mode === 'guide' && e.key === 'ArrowLeft') enterStep(S.step - 1);
+  });
+  window.addEventListener('resize', () => { if (!S.busy) { drawView(); redrawCharts(); } });
+
+  /* ---------- main loop ---------- */
+  let last = performance.now(), lastUI = 0;
+  function frame(now) {
+    const dtw = Math.min(0.1, (now - last) / 1000); last = now;
+    if (!S.busy) {
+      if (S.running) {
+        S.carry += S.speed * dtw; const n = Math.floor(S.carry / model.dt); S.carry -= n * model.dt;
+        const live = S.view === 'live', t0 = performance.now();
+        for (let k = 0; k < n; k++) { stepOnce(live); if ((k & 31) === 31 && performance.now() - t0 > 12) { S.carry = 0; break; } }
+      }
+      drawView();
+      if (now - lastUI > 250) { lastUI = now; updateUI(); }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  readTheme(); initParticles(); buildLab(); labBound = bound.length;
+  enterStep(0).then(() => requestAnimationFrame(frame));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!S.busy) { drawView(); redrawCharts(); } });
+  window.estuaryApp = { model, state: S, enterStep, setMode, applyPreset, spin };
+})();
+</script>
+</body>
+</html>

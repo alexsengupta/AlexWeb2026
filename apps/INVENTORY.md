@@ -5,7 +5,7 @@ A rebuilt app goes into `apps/<name>/index.html`. It becomes the "master" versio
 
 Status key: ⬜ not started · 🔍 reviewed · 🛠️ rebuilt, awaiting your check · ✅ signed off and linked from the site
 
-_Last updated: 29 Nov 2026 (8 of ~40 apps done, 2 awaiting sign-off)_
+_Last updated: 2 Dec 2026 (10 of ~40 apps done, none awaiting sign-off)_
 
 ## Progress
 
@@ -17,9 +17,9 @@ _Last updated: 29 Nov 2026 (8 of ~40 apps done, 2 awaiting sign-off)_
 | 4 | Why marine heatwaves accelerate (was MHW acceleration explainer) | was `simulations/MHW_acceleration/` (now `old_apps/MHW_acceleration/`, including the unused .nc files) | ✅ | `apps/mhw/` | Live 23 Oct. Linked from Academic Apps (card) and the MHW hub page (`MarineHeatwaves/mhw.html`). |
 | 5 | Research group (was honeycomb) | was `students/research_group_honeycomb.html` (now `old_apps/research_group_honeycomb/`) | ✅ | `students/research_group.html` + `research_group.json` | Live 16 Nov. Linked from the homepage (index.html and js/homepage.js). |
 | 6 | Climate indicators (was Climate indices dashboard) | was `climate indices/index.html` (now `old_apps/climate_indices_dashboard/`; data and `climate_dashboard.py` stay in `climate indices/`) | ✅ | `apps/climate-indices/` | Live 16 Nov. Opens from the homepage "Climate Indices" pop-up. ONI download fix confirmed on the VM. |
-| 7 | Estuary (was 2-Layer Estuary Model) | `simulations/estuary/model_2layer.html` (still linked, via `simulations/estuary/index.html`) | 🛠️ | `apps/estuary/` | Rebuilt 21 Nov, placed 22 Nov, audited and corrected 22 Nov, funnel and shoaling bed added 28 Nov. Physics rewritten; explainer and heat budget added. Not linked from anywhere yet. Test scripts in `apps/estuary/tests/`. |
+| 7 | Estuary (was 2-Layer Estuary Model) | was `simulations/estuary/model_2layer.html` and its `*_2layer.js` files (now `old_apps/estuary_2layer/`; a redirect remains at the old address) | ✅ | `apps/estuary/` | Live 2 Dec. Linked from the estuary hub page (`simulations/estuary/index.html`) in place of the old 2-layer card; the Academic Apps "Estuarine Dynamics" card still opens the hub. Physics rewritten; explainer and heat budget added. Test scripts in `apps/estuary/tests/`. |
 | 8 | Coral heat-stress lab (replaces Coral bleaching simulator) | was `simulations/coral_lagoon/coral_bleaching_multiyear.html` (now `old_apps/coral_lagoon/`); the new app was first built in `My AI/Coral Model/` | ✅ | `apps/coral-heat-lab/` | Live 22 Nov. Linked from Academic Apps ("Coral Bleaching" card). A different, mechanistic model, not a rebuild of the old one. Source files and model tests are in `My AI/Coral Model/coral-heat-lab-src/`. |
-| 9 | Is that trend real? (was Monte Carlo time series) | `simulations/monte_carlo_simulation/` (four pages; still linked from Academic Apps) | 🛠️ | `apps/monte-carlo/` | Rebuilt 28 Nov as one page. Statistics rewritten after four logic errors were found in the old version. Not linked yet. Checks in `apps/monte-carlo/tests/`. |
+| 9 | Is that trend real? (was Monte Carlo time series) | was `simulations/monte_carlo_simulation/` (four pages; now `old_apps/monte_carlo_simulation/`, with redirects at the old addresses) | ✅ | `apps/monte-carlo/` | Live 2 Dec. Linked from Academic Apps ("Monte Carlo" card). Statistics rewritten after four logic errors were found in the old version. Checks in `apps/monte-carlo/tests/`. |
 | 10 | Fractal explorer | was `vibe/fractal/mandelbrot.html` (now `old_apps/fractal/`; a redirect remains at the old address) | ✅ | `apps/fractal/` | Live 29 Nov. Linked from Vibing for Fun. |
 
 ## Notes for later
@@ -488,7 +488,7 @@ Still not checked: Safari, a real tablet or phone, the web fonts.
 
 ## 9. Is that trend real? Monte Carlo significance testing (`apps/monte-carlo/`)
 
-Status: 🛠️ rebuilt 28 Nov 2026, awaiting your check. The Academic Apps "Monte Carlo" card still opens the old `simulations/monte_carlo_simulation/mc_input.html`.
+Status: ✅ live 2 Dec 2026. The Academic Apps "Monte Carlo" card opens `apps/monte-carlo/index.html`; the four old pages redirect there.
 
 **Errors found in the old version** (reproduced by re-running its code):
 - **It tested the slider, not the data.** The "actual trend" compared with the histogram, and the trend removed from the series, were the trend typed into the slider. Real data only has a fitted slope. With the slider at 0 the answer was always "50th percentile".
@@ -519,7 +519,7 @@ Status: 🛠️ rebuilt 28 Nov 2026, awaiting your check. The Academic Apps "Mon
 - No method reaches 5% with strong memory in a short series; the page says so. Block length uses a rule of thumb (twice the decorrelation time).
 - The data are AR(1) by construction, which flatters the "simulate" method. Stated on the page.
 - Not checked: Safari, a real tablet or phone, the web font (Public Sans, falls back to the system font).
-- When signed off: point the Academic Apps card at `apps/monte-carlo/index.html` and move `simulations/monte_carlo_simulation/` to `old_apps/`.
+- Done 2 Dec: Academic Apps card points at `apps/monte-carlo/index.html`; old pages moved to `old_apps/monte_carlo_simulation/`, redirects left at the old addresses.
 
 **Update, 28 Nov**
 - **Shoaling bed added.** New control "Shoaling: depth at the head" (30 to 100% of the mouth depth); the bed rises steadily toward the head and is drawn in the long section. No wetting and drying, so the head is kept at least 1.3 × the lowest tide + 1.2 m deep; the control shows the depth actually used. At 50% the salt limit moves from 40 to 30 km.

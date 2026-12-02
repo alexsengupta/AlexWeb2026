@@ -13,5 +13,7 @@ Each one has been replaced by a rebuilt version in `apps/<name>/` — see `apps/
 | `climate_indices_dashboard/` (was `climate indices/index.html`, `start_server.py`, `climate_dashboard copy.py`) | `apps/climate-indices/` (data and downloader stay in `climate indices/`) | 16 Nov 2026 |
 | `coral_lagoon/` (was `simulations/coral_lagoon/`, the Coral Bleaching simulator) | `apps/coral-heat-lab/`, a new app built on a different, published model rather than a rebuild of this one | 22 Nov 2026 |
 | `fractal/` (was `vibe/fractal/mandelbrot.html` and `mandelbrot copy.html`) | `apps/fractal/` | 29 Nov 2026 |
+| `estuary_2layer/` (was `simulations/estuary/model_2layer.html` and its `*_2layer.js` files; `style.css` copied, the hub and 3-layer model still use it) | `apps/estuary/` | 2 Dec 2026 |
+| `monte_carlo_simulation/` (was `simulations/monte_carlo_simulation/`, four pages) | `apps/monte-carlo/` | 2 Dec 2026 |
 
 The flocking chat transcript (`flocking/flocking_chat.html`) is still linked from `AIrabbithole/conceptual_models.html`.

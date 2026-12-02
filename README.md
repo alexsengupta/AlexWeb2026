@@ -150,11 +150,11 @@ Accessed via `app_playground.html`. Self-contained HTML/JS apps:
 
 | Directory | Simulation |
 |-----------|-----------|
-| `estuary/` | 2-layer and 3-layer estuary circulation models |
+| `estuary/` | Estuary hub and 3-layer model. The 2-layer model was rebuilt as `apps/estuary/`; old version in `old_apps/estuary_2layer/` |
 | `flocking/` | Moved: rebuilt app is `apps/flocking/`, old versions in `old_apps/flocking/` |
 | `waves/` | Wave propagation models (w1--w7) |
 | `predator_prey/` | Lotka-Volterra predator-prey dynamics |
-| `monte_carlo_simulation/` | Monte Carlo sampling demonstrations |
+| `monte_carlo_simulation/` | Moved: rebuilt app is `apps/monte-carlo/` (redirects remain here), old version in `old_apps/monte_carlo_simulation/` |
 | `coral_lagoon/` | Moved: replaced by `apps/coral-heat-lab/` (a different, mechanistic model), old version in `old_apps/coral_lagoon/` |
 | `counterintuitive_correlations/` | Correlation visualisation |
 | `traffic_model/` | Moved: rebuilt app is `apps/traffic/`, old version in `old_apps/traffic_model/` |
